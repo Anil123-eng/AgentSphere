@@ -1,0 +1,37 @@
+{
+  "name": "agentsphere",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Multi-tenant AI agent, knowledge and workflow automation platform",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run build -w @agentsphere/contracts && concurrently -k -n api,web,knowledge -c blue,green,magenta \"npm:dev:api\" \"npm:dev:web\" \"npm:dev:knowledge\"",
+    "dev:api": "npm run dev -w @agentsphere/api",
+    "dev:web": "npm run dev -w @agentsphere/web",
+    "dev:knowledge": "npm run dev -w @agentsphere/knowledge",
+    "build": "npm run build -w @agentsphere/contracts && npm run build -w @agentsphere/api && npm run build -w @agentsphere/web",
+    "typecheck": "npm run typecheck -w @agentsphere/contracts && npm run typecheck -w @agentsphere/api && npm run typecheck -w @agentsphere/web",
+    "lint": "npm run lint -w @agentsphere/api && npm run lint -w @agentsphere/web",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run test -w @agentsphere/api && npm run test -w @agentsphere/web",
+    "test:api": "npm run test -w @agentsphere/api",
+    "test:web": "npm run test -w @agentsphere/web",
+    "test:e2e": "npm run test:e2e -w @agentsphere/web",
+    "test:knowledge": "npm run test -w @agentsphere/knowledge",
+    "db:migrate": "npm run db:migrate -w @agentsphere/api",
+    "db:seed": "npm run db:seed -w @agentsphere/api",
+    "prepare": "npm run build -w @agentsphere/contracts"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0",
+    "prettier": "^3.10.1",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,115 @@
+{
+  "info": {
+    "name": "AgentSphere API",
+    "description": "Foundation endpoints. Register/login set httpOnly cookies; the Postman cookie jar carries them.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4000" },
+    { "key": "agentId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/readyz"
+      }
+    },
+    {
+      "name": "Register",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"owner@example.com\",\n  \"password\": \"CorrectHorse9!\",\n  \"displayName\": \"Workspace Owner\",\n  \"organizationName\": \"Example Org\",\n  \"organizationSlug\": \"example-org\"\n}"
+        },
+        "url": "{{baseUrl}}/v1/auth/register"
+      }
+    },
+    {
+      "name": "Login",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"owner@example.com\",\n  \"password\": \"CorrectHorse9!\"\n}"
+        },
+        "url": "{{baseUrl}}/v1/auth/login"
+      }
+    },
+    {
+      "name": "Current session",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/v1/auth/me"
+      }
+    },
+    {
+      "name": "Current organization",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/v1/organizations/current"
+      }
+    },
+    {
+      "name": "Members",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/v1/organizations/current/members"
+      }
+    },
+    {
+      "name": "List agents",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/v1/agents?page=1&pageSize=20"
+      }
+    },
+    {
+      "name": "Create agent",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const body = pm.response.json();",
+              "if (body.data && body.data.id) { pm.collectionVariables.set('agentId', body.data.id); }"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Support Concierge\",\n  \"description\": \"Answers product questions from trusted knowledge\",\n  \"systemPrompt\": \"You are a support concierge. Answer only from supplied knowledge.\",\n  \"model\": \"gpt-4.1-mini\",\n  \"status\": \"draft\"\n}"
+        },
+        "url": "{{baseUrl}}/v1/agents"
+      }
+    },
+    {
+      "name": "Create prompt version",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"content\": \"You are a support concierge. Cite the supplied knowledge and escalate when unsure.\",\n  \"changeNote\": \"Require escalation when uncertain\"\n}"
+        },
+        "url": "{{baseUrl}}/v1/agents/{{agentId}}/prompts"
+      }
+    },
+    {
+      "name": "Prompt history",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/v1/agents/{{agentId}}/prompts"
+      }
+    }
+  ]
+}
