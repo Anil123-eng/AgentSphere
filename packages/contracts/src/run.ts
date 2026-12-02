@@ -13,6 +13,7 @@ export const runStatusSchema = z.enum([
 export const startAgentRunSchema = z.object({
   message: z.string().trim().min(1, 'Enter a message').max(10_000),
   variables: z.record(z.string(), z.string()).default({}),
+  toolId: uuidSchema.optional(),
 });
 
 export const agentRunListQuerySchema = z.object({
@@ -32,7 +33,7 @@ export interface AgentRun {
   workflowRunId: string | null;
   source: 'manual' | 'workflow';
   status: z.infer<typeof runStatusSchema>;
-  input: { message?: string; variables?: Record<string, string> };
+  input: { message?: string; variables?: Record<string, string>; toolId?: string };
   output: { text?: string; citations?: string[]; simulated?: boolean } | null;
   usageInputTokens: number;
   usageOutputTokens: number;

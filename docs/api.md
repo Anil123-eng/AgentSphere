@@ -73,6 +73,23 @@ returned by register/login. Tenant context is always derived from the token; the
 | POST   | `/v1/subscription/invoices`         | owner                       | Generate an open invoice for the current period         |
 | GET    | `/v1/subscription/invoices/:id`     | any member                  | Single invoice detail                                   |
 | POST   | `/v1/subscription/invoices/:id/pay` | owner                       | Mark an open invoice as paid (simulated)                |
+| GET    | `/v1/approvals`                     | any member                  | List approvals; optional `status` filter                |
+| GET    | `/v1/approvals/:id`                 | any member                  | Approval detail                                         |
+| GET    | `/v1/approvals/:id/events`          | any member                  | Append-only approval event history                      |
+| POST   | `/v1/approvals/:id/decision`        | owner, builder              | Approve/reject; transitions the workflow run            |
+| GET    | `/v1/agents/:id/tools`              | any member                  | Agent tool allowlist                                    |
+| PUT    | `/v1/agents/:id/tools`              | owner, builder              | Replace the agent tool allowlist                        |
+| PUT    | `/v1/tools/:id/secret`              | owner, builder              | Store an encrypted secret reference (AES-256-GCM)       |
+| DELETE | `/v1/tools/:id/secret`              | owner, builder              | Remove the encrypted secret reference                   |
+| GET    | `/v1/api-keys`                      | any member                  | List scoped API keys (never returns plaintext)          |
+| POST   | `/v1/api-keys`                      | owner                       | Create a scoped API key (plaintext shown once)          |
+| POST   | `/v1/api-keys/:id/revoke`           | owner                       | Revoke an API key                                       |
+
+Execution endpoints (`POST /v1/agents/:id/runs`, `GET /v1/runs`, `GET /v1/runs/:id`,
+`GET /v1/usage/summary`) accept either an interactive session or a scoped API key
+(`Authorization: Bearer ask_...`). API keys must carry the matching scope (`runs:write`
+for execution, `runs:read` for reads). Run creation also honours an `Idempotency-Key`
+header for safe retries.
 
 Cross-tenant resource IDs return `404`. Insufficient role returns `403`.
 
@@ -87,6 +104,9 @@ Cross-tenant resource IDs return `404`. Insufficient role returns `403`.
 | `NOT_FOUND`           | 404    | Missing resource, including cross-tenant IDs     |
 | `CONFLICT`            | 409    | Duplicate email, slug or other unique constraint |
 | `VERSION_CONFLICT`    | 409    | Stale optimistic-concurrency version             |
+| `IDEMPOTENCY_KEY_REUSED` | 409 | Idempotency key reused with a different request  |
+| `APPROVAL_EXPIRED`    | 409    | Approval decision attempted after expiry         |
+| `PROMPT_INJECTION_DETECTED` | 400 | Prompt content failed injection screening      |
 | `RATE_LIMITED`        | 429    | Request limit exceeded                           |
 | `USAGE_LIMIT_EXCEEDED`| 429    | A plan or operator usage limit was reached       |
 | `INTERNAL_ERROR`      | 500    | Unexpected failure; details are not exposed      |

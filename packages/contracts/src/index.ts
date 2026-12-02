@@ -6,4 +6,6 @@ export * from './tool.js';
 export * from './knowledge.js';
 export * from './workflow.js';
 export * from './run.js';
+export * from './approval.js';
+export * from './security.js';
 export * from './subscription.js';

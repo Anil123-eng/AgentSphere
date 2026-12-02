@@ -6,6 +6,7 @@ import type { Db } from '../../db/client.js';
 import { query, withTransaction } from '../../db/client.js';
 import { recordAudit } from '../../lib/audit.js';
 import { conflict, notFound } from '../../lib/errors.js';
+import { encryptSecret } from '../../lib/secret-box.js';
 
 interface ToolRow {
   id: string;
@@ -187,6 +188,63 @@ export async function updateTool(
 
 export async function getTool(auth: AuthContext, toolId: string): Promise<Tool> {
   return findTool({ query } as unknown as Db, auth.organizationId, toolId);
+}
+
+// Store an encrypted secret reference for the tool. The plaintext is encrypted
+// with AES-256-GCM and only the ciphertext envelope is persisted in secret_ref;
+// it is never returned by any endpoint.
+export async function setToolSecret(
+  auth: AuthContext,
+  toolId: string,
+  value: string,
+  meta: { ip?: string; requestId?: string },
+): Promise<void> {
+  const envelope = encryptSecret(value);
+  await withTransaction(async (client) => {
+    const result = await client.query<{ id: string }>(
+      `UPDATE tools SET secret_ref = $3, updated_at = now()
+       WHERE organization_id = $1 AND id = $2 RETURNING id`,
+      [auth.organizationId, toolId, envelope],
+    );
+    if (!result.rows[0]) throw notFound('Tool not found.');
+
+    await recordAudit(client, {
+      organizationId: auth.organizationId,
+      actorUserId: auth.userId,
+      action: 'tool.secret.set',
+      resourceType: 'tool',
+      resourceId: toolId,
+      metadata: { encrypted: true },
+      ...(meta.ip ? { ip: meta.ip } : {}),
+      ...(meta.requestId ? { requestId: meta.requestId } : {}),
+    });
+  });
+}
+
+export async function clearToolSecret(
+  auth: AuthContext,
+  toolId: string,
+  meta: { ip?: string; requestId?: string },
+): Promise<void> {
+  await withTransaction(async (client) => {
+    const result = await client.query<{ id: string }>(
+      `UPDATE tools SET secret_ref = NULL, updated_at = now()
+       WHERE organization_id = $1 AND id = $2 RETURNING id`,
+      [auth.organizationId, toolId],
+    );
+    if (!result.rows[0]) throw notFound('Tool not found.');
+
+    await recordAudit(client, {
+      organizationId: auth.organizationId,
+      actorUserId: auth.userId,
+      action: 'tool.secret.cleared',
+      resourceType: 'tool',
+      resourceId: toolId,
+      metadata: {},
+      ...(meta.ip ? { ip: meta.ip } : {}),
+      ...(meta.requestId ? { requestId: meta.requestId } : {}),
+    });
+  });
 }
 
 function isUniqueViolation(error: unknown, constraint: string): boolean {

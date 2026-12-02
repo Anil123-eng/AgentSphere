@@ -10,11 +10,14 @@ import type {
   UsageLimitStatus,
   UsageSummary,
 } from '@agentsphere/contracts';
+import { createHash } from 'node:crypto';
 import type { AuthContext } from '../../types/express.js';
 import type { Db } from '../../db/client.js';
 import { query, withTransaction } from '../../db/client.js';
 import { recordAudit } from '../../lib/audit.js';
-import { AppError, notFound } from '../../lib/errors.js';
+import { AppError, forbidden, notFound } from '../../lib/errors.js';
+import { redactOutput } from '../../lib/redact.js';
+import { isToolAllowed } from '../agents/agent.service.js';
 
 interface AgentRow {
   id: string;
@@ -163,6 +166,13 @@ export async function performAgentRun(
 
   await assertWithinLimits(db, auth.organizationId);
 
+  if (input.toolId) {
+    const allowed = await isToolAllowed(db, auth.organizationId, agentId, input.toolId);
+    if (!allowed) {
+      throw forbidden("The requested tool is not in this agent's allowlist.");
+    }
+  }
+
   const prompt = agent.promptContent ?? '';
   const renderedPrompt = prompt.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (match, key: string) => {
     return input.variables[key] ?? match;
@@ -172,7 +182,9 @@ export async function performAgentRun(
     `Simulated provider response from ${agent.name}: ${input.message}\n\n` +
     'No external model provider is connected in this release. This response is generated ' +
     'deterministically by the execution service so traces, usage and limits can be verified.';
-  const outputTokens = estimateTokens(outputText);
+  const redaction = redactOutput(outputText);
+  const safeOutputText = redaction.text;
+  const outputTokens = estimateTokens(safeOutputText);
   const costMicros = quoteCost(inputTokens, outputTokens);
 
   const knowledge = await db.query<{ title: string; content: string }>(
@@ -188,9 +200,12 @@ export async function performAgentRun(
 
   const citations = [...new Set(knowledge.rows.map((row) => row.title))];
   const output = {
-    text: outputText,
+    text: safeOutputText,
     citations,
     simulated: true,
+    redacted: redaction.redacted,
+    ...(redaction.redacted ? { redactionLabels: redaction.labels } : {}),
+    ...(input.toolId ? { toolId: input.toolId } : {}),
   };
 
   const runResult = await db.query<{ id: string; traceId: string }>(
@@ -365,15 +380,111 @@ async function findRun(
   };
 }
 
+export interface StartRunResult {
+  detail: AgentRunDetail;
+  replayed: boolean;
+}
+
+function hashRequest(agentId: string, input: StartAgentRunInput): string {
+  return createHash('sha256')
+    .update(JSON.stringify({ agentId, message: input.message, variables: input.variables, toolId: input.toolId ?? null }))
+    .digest('hex');
+}
+
+interface IdempotencyRow {
+  requestHash: string;
+  responseStatus: number;
+  responseBody: AgentRunDetail;
+  expiresAt: Date;
+}
+
 export async function startAgentRun(
   auth: AuthContext,
   agentId: string,
   input: StartAgentRunInput,
   meta: { ip?: string; requestId?: string },
-): Promise<AgentRunDetail> {
-  return withTransaction((client) =>
-    performAgentRun(client, auth, agentId, input, { source: 'manual', meta }),
-  );
+  idempotencyKey?: string,
+): Promise<StartRunResult> {
+  if (!idempotencyKey) {
+    const detail = await withTransaction((client) =>
+      performAgentRun(client, auth, agentId, input, { source: 'manual', meta }),
+    );
+    return { detail, replayed: false };
+  }
+
+  const requestHash = hashRequest(agentId, input);
+
+  try {
+    return await withTransaction(async (client) => {
+      const existing = await client.query<IdempotencyRow>(
+        `SELECT request_hash AS "requestHash", response_status AS "responseStatus",
+                response_body AS "responseBody", expires_at AS "expiresAt"
+         FROM idempotency_keys
+         WHERE organization_id = $1 AND key = $2`,
+        [auth.organizationId, idempotencyKey],
+      );
+
+      const record = existing.rows[0];
+      if (record && record.expiresAt.getTime() > Date.now()) {
+        if (record.requestHash !== requestHash) {
+          throw new AppError(
+            409,
+            'IDEMPOTENCY_KEY_REUSED',
+            'This idempotency key was already used with a different request.',
+          );
+        }
+        return { detail: record.responseBody, replayed: true };
+      }
+
+      const detail = await performAgentRun(client, auth, agentId, input, {
+        source: 'manual',
+        meta,
+      });
+
+      await client.query(
+        `INSERT INTO idempotency_keys
+           (organization_id, key, request_hash, response_status, response_body, expires_at)
+         VALUES ($1, $2, $3, $4, $5::jsonb, now() + interval '24 hours')`,
+        [
+          auth.organizationId,
+          idempotencyKey,
+          requestHash,
+          201,
+          JSON.stringify(detail),
+        ],
+      );
+
+      return { detail, replayed: false };
+    });
+  } catch (error) {
+    // A concurrent request with the same key won the race and inserted first.
+    // Re-read the stored response so both callers observe the same result.
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      (error as { code?: string }).code === '23505'
+    ) {
+      const stored = await query<IdempotencyRow>(
+        `SELECT request_hash AS "requestHash", response_status AS "responseStatus",
+                response_body AS "responseBody"
+         FROM idempotency_keys
+         WHERE organization_id = $1 AND key = $2`,
+        [auth.organizationId, idempotencyKey],
+      );
+      const row = stored.rows[0];
+      if (row) {
+        if (row.requestHash !== requestHash) {
+          throw new AppError(
+            409,
+            'IDEMPOTENCY_KEY_REUSED',
+            'This idempotency key was already used with a different request.',
+          );
+        }
+        return { detail: row.responseBody, replayed: true };
+      }
+    }
+    throw error;
+  }
 }
 
 export async function listAgentRuns(

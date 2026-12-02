@@ -1,0 +1,11 @@
+AgentSphere — Assessment 03 test run (captured)
+Command: npm run test:api -- assessment03   (vitest run)
+
+ ✓ test/assessment03.integration.test.ts > approves a pending approval, transitions the run and records an event
+ ✓ test/assessment03.integration.test.ts > rejects a pending approval and cancels the run
+ ✓ test/assessment03.integration.test.ts > validates input, enforces role and isolates tenants for approvals
+ ✓ test/assessment03.integration.test.ts > replays an idempotent run and rejects key reuse with a different body
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Duration  4.85s

@@ -32,6 +32,10 @@ const envSchema = z.object({
     .default('postgresql://agentsphere:agentsphere_dev_password@localhost:55432/agentsphere'),
   REDIS_URL: z.string().default('redis://localhost:6379'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must contain at least 32 characters'),
+  SECRET_ENCRYPTION_KEY: z
+    .string()
+    .min(1, 'SECRET_ENCRYPTION_KEY must be a base64-encoded 32-byte key')
+    .default('MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY='),
   ACCESS_TOKEN_TTL_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   KNOWLEDGE_SERVICE_URL: z.string().url().default('http://localhost:8000'),
@@ -66,6 +70,7 @@ export const config = {
   databaseUrl: env.DATABASE_URL,
   redisUrl: env.REDIS_URL,
   jwtSecret: env.JWT_SECRET,
+  secretEncryptionKey: env.SECRET_ENCRYPTION_KEY,
   accessTokenTtlMinutes: env.ACCESS_TOKEN_TTL_MINUTES,
   refreshTokenTtlDays: env.REFRESH_TOKEN_TTL_DAYS,
   knowledgeServiceUrl: env.KNOWLEDGE_SERVICE_URL,

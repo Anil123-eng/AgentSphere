@@ -22,6 +22,8 @@ import {
   workflowRunRouter,
 } from './modules/workflows/workflow.routes.js';
 import { runRouter } from './modules/runs/run.routes.js';
+import { approvalRouter } from './modules/approvals/approval.routes.js';
+import { apiKeyRouter } from './modules/apikeys/api-key.routes.js';
 import { subscriptionRouter } from './modules/subscription/subscription.routes.js';
 import { openApiDocument } from './openapi.js';
 
@@ -77,6 +79,10 @@ export function createApp(): express.Express {
 
   app.use('/v1/auth', authRouter);
   app.use('/v1/organizations', organizationRouter);
+  // Run routes are mounted before the agent router so that /v1/agents/:id/runs is
+  // handled by the run router (which accepts scoped API keys) rather than being
+  // intercepted by the session-only agent router middleware.
+  app.use('/v1', runRouter);
   app.use('/v1/agents', agentRouter);
   app.use('/v1/tools', toolRouter);
   app.use('/v1/knowledge', knowledgeRouter);
@@ -84,7 +90,8 @@ export function createApp(): express.Express {
   app.use('/v1/workflow-runs', workflowRunRouter);
   app.use('/v1/platform', platformRouter);
   app.use('/v1/subscription', subscriptionRouter);
-  app.use('/v1', runRouter);
+  app.use('/v1/approvals', approvalRouter);
+  app.use('/v1/api-keys', apiKeyRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

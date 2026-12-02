@@ -2,6 +2,7 @@ import { Router, type Request } from 'express';
 import {
   agentIdParamSchema,
   agentListQuerySchema,
+  agentToolsSchema,
   createAgentSchema,
   createPromptVersionSchema,
   promptVersionParamSchema,
@@ -10,6 +11,7 @@ import {
   type ApiSuccess,
   type PageMeta,
   type PromptVersion,
+  type Tool,
 } from '@agentsphere/contracts';
 import { authenticate, requireRoles } from '../../middleware/authenticate.js';
 import { parse } from '../../lib/validation.js';
@@ -18,8 +20,10 @@ import {
   createPromptVersion,
   getAgent,
   getPromptVersion,
+  listAgentTools,
   listAgents,
   listPromptVersions,
+  setAgentTools,
   updateAgent,
 } from './agent.service.js';
 
@@ -79,6 +83,27 @@ agentRouter.get('/:id/prompts/:version', async (req, res) => {
   const prompt = await getPromptVersion(req.auth!, id, version);
   const body: ApiSuccess<PromptVersion> = {
     data: prompt,
+    meta: { requestId: req.requestId },
+  };
+  res.json(body);
+});
+
+agentRouter.get('/:id/tools', async (req, res) => {
+  const { id } = parse(agentIdParamSchema, req.params);
+  const tools = await listAgentTools(req.auth!, id);
+  const body: ApiSuccess<Tool[]> = {
+    data: tools,
+    meta: { requestId: req.requestId },
+  };
+  res.json(body);
+});
+
+agentRouter.put('/:id/tools', requireRoles('owner', 'builder'), async (req, res) => {
+  const { id } = parse(agentIdParamSchema, req.params);
+  const input = parse(agentToolsSchema, req.body);
+  const tools = await setAgentTools(req.auth!, id, input.toolIds, auditMeta(req));
+  const body: ApiSuccess<Tool[]> = {
+    data: tools,
     meta: { requestId: req.requestId },
   };
   res.json(body);

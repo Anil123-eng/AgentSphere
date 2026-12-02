@@ -25,6 +25,8 @@ export const openApiDocument = {
     { name: 'Authentication' },
     { name: 'Organizations' },
     { name: 'Agents' },
+    { name: 'Approvals' },
+    { name: 'API Keys' },
     { name: 'Subscriptions' },
     { name: 'Platform' },
   ],
@@ -365,6 +367,118 @@ export const openApiDocument = {
           '404': errorResponse,
           '409': errorResponse,
         },
+      },
+    },
+    '/v1/approvals': {
+      get: {
+        tags: ['Approvals'],
+        summary: 'List approvals (optional status filter)',
+        security: bearerSecurity,
+        responses: { '200': { description: 'Approvals' }, '401': errorResponse },
+      },
+    },
+    '/v1/approvals/{id}/decision': {
+      post: {
+        tags: ['Approvals'],
+        summary: 'Approve or reject a pending approval (owner, builder)',
+        description:
+          'Locks the approval row, transitions the workflow run and appends an immutable event.',
+        security: bearerSecurity,
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['decision'],
+                properties: {
+                  decision: { type: 'string', enum: ['approved', 'rejected'] },
+                  note: { type: 'string' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Updated approval' },
+          '400': errorResponse,
+          '403': errorResponse,
+          '404': errorResponse,
+          '409': errorResponse,
+        },
+      },
+    },
+    '/v1/agents/{id}/tools': {
+      get: {
+        tags: ['Agents'],
+        summary: 'Get the agent tool allowlist',
+        security: bearerSecurity,
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: { '200': { description: 'Tools' }, '404': errorResponse },
+      },
+      put: {
+        tags: ['Agents'],
+        summary: 'Replace the agent tool allowlist (owner, builder)',
+        security: bearerSecurity,
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: { '200': { description: 'Tools' }, '400': errorResponse, '403': errorResponse },
+      },
+    },
+    '/v1/tools/{id}/secret': {
+      put: {
+        tags: ['Tools'],
+        summary: 'Store an encrypted secret reference (owner, builder)',
+        description: 'The plaintext is encrypted with AES-256-GCM and never returned.',
+        security: bearerSecurity,
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: { '204': { description: 'Stored' }, '403': errorResponse, '404': errorResponse },
+      },
+      delete: {
+        tags: ['Tools'],
+        summary: 'Remove the encrypted secret reference (owner, builder)',
+        security: bearerSecurity,
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: { '204': { description: 'Removed' }, '403': errorResponse },
+      },
+    },
+    '/v1/api-keys': {
+      get: {
+        tags: ['API Keys'],
+        summary: 'List scoped API keys (never returns plaintext)',
+        security: bearerSecurity,
+        responses: { '200': { description: 'API keys' }, '401': errorResponse },
+      },
+      post: {
+        tags: ['API Keys'],
+        summary: 'Create a scoped API key (owner only); plaintext shown once',
+        security: bearerSecurity,
+        responses: {
+          '201': { description: 'Created key' },
+          '400': errorResponse,
+          '403': errorResponse,
+        },
+      },
+    },
+    '/v1/api-keys/{id}/revoke': {
+      post: {
+        tags: ['API Keys'],
+        summary: 'Revoke an API key (owner only)',
+        security: bearerSecurity,
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: { '200': { description: 'Revoked' }, '403': errorResponse, '404': errorResponse },
       },
     },
   },

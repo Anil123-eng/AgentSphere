@@ -8,6 +8,7 @@ import type {
   CreatePromptVersionInput,
   PageMeta,
   PromptVersion,
+  Tool,
   UpdateAgentInput,
 } from '@agentsphere/contracts';
 import type { AuthContext } from '../../types/express.js';
@@ -15,6 +16,7 @@ import type { Db } from '../../db/client.js';
 import { query, withTransaction } from '../../db/client.js';
 import { recordAudit } from '../../lib/audit.js';
 import { conflict, notFound, AppError } from '../../lib/errors.js';
+import { assessPromptInjection } from '../../lib/prompt-guard.js';
 
 interface AgentRow {
   id: string;
@@ -200,6 +202,15 @@ export async function createAgent(
   input: CreateAgentInput,
   meta: { ip?: string; requestId?: string },
 ): Promise<Agent> {
+  const injection = assessPromptInjection(input.systemPrompt);
+  if (injection.detected) {
+    throw new AppError(
+      400,
+      'PROMPT_INJECTION_DETECTED',
+      'The system prompt contains disallowed instruction-override content.',
+      { details: { matches: injection.matches } },
+    );
+  }
   try {
     return await withTransaction(async (client) => {
       const slug = await chooseSlug(client, auth.organizationId, input.slug, input.name);
@@ -330,6 +341,15 @@ export async function createPromptVersion(
   input: CreatePromptVersionInput,
   meta: { ip?: string; requestId?: string },
 ): Promise<PromptVersion> {
+  const injection = assessPromptInjection(input.content);
+  if (injection.detected) {
+    throw new AppError(
+      400,
+      'PROMPT_INJECTION_DETECTED',
+      'The prompt content contains disallowed instruction-override content.',
+      { details: { matches: injection.matches } },
+    );
+  }
   return withTransaction(async (client) => {
     const agent = await client.query(
       'SELECT id FROM agents WHERE organization_id = $1 AND id = $2 FOR UPDATE',
@@ -426,4 +446,130 @@ function isUniqueViolation(error: unknown, constraint: string): boolean {
     (error as { code?: string }).code === '23505' &&
     (error as { constraint?: string }).constraint === constraint
   );
+}
+
+interface ToolRow {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  kind: Tool['kind'];
+  endpointUrl: string | null;
+  config: Record<string, unknown>;
+  enabled: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const AGENT_TOOL_SELECT = `
+  SELECT t.id, t.name, t.slug, t.description, t.kind, t.endpoint_url AS "endpointUrl",
+         t.config, t.enabled, t.created_at AS "createdAt", t.updated_at AS "updatedAt"
+  FROM agent_tools at
+  JOIN tools t ON t.id = at.tool_id AND t.organization_id = at.organization_id
+`;
+
+function mapTool(row: ToolRow): Tool {
+  return {
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    description: row.description,
+    kind: row.kind,
+    endpointUrl: row.endpointUrl,
+    config: row.config ?? {},
+    enabled: row.enabled,
+    createdAt: new Date(row.createdAt).toISOString(),
+    updatedAt: new Date(row.updatedAt).toISOString(),
+  };
+}
+
+export async function listAgentTools(auth: AuthContext, agentId: string): Promise<Tool[]> {
+  const agent = await query('SELECT 1 FROM agents WHERE organization_id = $1 AND id = $2', [
+    auth.organizationId,
+    agentId,
+  ]);
+  if (!agent.rowCount) throw notFound('Agent not found.');
+
+  const result = await query<ToolRow>(
+    `${AGENT_TOOL_SELECT} WHERE at.organization_id = $1 AND at.agent_id = $2
+     ORDER BY t.name ASC`,
+    [auth.organizationId, agentId],
+  );
+  return result.rows.map(mapTool);
+}
+
+// Replace the agent's tool allowlist. Every tool id must belong to the same
+// organization; otherwise the request is rejected and nothing is changed.
+export async function setAgentTools(
+  auth: AuthContext,
+  agentId: string,
+  toolIds: string[],
+  meta: { ip?: string; requestId?: string },
+): Promise<Tool[]> {
+  const uniqueIds = [...new Set(toolIds)];
+  return withTransaction(async (client) => {
+    const agent = await client.query(
+      'SELECT 1 FROM agents WHERE organization_id = $1 AND id = $2 FOR UPDATE',
+      [auth.organizationId, agentId],
+    );
+    if (!agent.rowCount) throw notFound('Agent not found.');
+
+    if (uniqueIds.length > 0) {
+      const found = await client.query<{ id: string }>(
+        'SELECT id FROM tools WHERE organization_id = $1 AND id = ANY($2::uuid[])',
+        [auth.organizationId, uniqueIds],
+      );
+      if (found.rows.length !== uniqueIds.length) {
+        throw new AppError(
+          400,
+          'TOOL_NOT_FOUND',
+          'One or more tools do not exist in this organization.',
+        );
+      }
+    }
+
+    await client.query(
+      'DELETE FROM agent_tools WHERE organization_id = $1 AND agent_id = $2',
+      [auth.organizationId, agentId],
+    );
+    for (const toolId of uniqueIds) {
+      await client.query(
+        `INSERT INTO agent_tools (organization_id, agent_id, tool_id)
+         VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+        [auth.organizationId, agentId, toolId],
+      );
+    }
+
+    await recordAudit(client, {
+      organizationId: auth.organizationId,
+      actorUserId: auth.userId,
+      action: 'agent.tools.updated',
+      resourceType: 'agent',
+      resourceId: agentId,
+      metadata: { toolIds: uniqueIds },
+      ...(meta.ip ? { ip: meta.ip } : {}),
+      ...(meta.requestId ? { requestId: meta.requestId } : {}),
+    });
+
+    const result = await client.query<ToolRow>(
+      `${AGENT_TOOL_SELECT} WHERE at.organization_id = $1 AND at.agent_id = $2
+       ORDER BY t.name ASC`,
+      [auth.organizationId, agentId],
+    );
+    return result.rows.map(mapTool);
+  });
+}
+
+// Returns true when the tool is in the agent's allowlist.
+export async function isToolAllowed(
+  db: Db,
+  organizationId: string,
+  agentId: string,
+  toolId: string,
+): Promise<boolean> {
+  const result = await db.query(
+    'SELECT 1 FROM agent_tools WHERE organization_id = $1 AND agent_id = $2 AND tool_id = $3',
+    [organizationId, agentId, toolId],
+  );
+  return (result.rowCount ?? 0) > 0;
 }

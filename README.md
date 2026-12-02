@@ -20,6 +20,12 @@ knowledge-processing service.
 - **Subscription simulation** — plan catalog (free/pro/enterprise), owner-only plan changes that
   re-derive the enforced monthly usage limits, append-only plan-change history, and invoice
   generation/payment derived from real usage (see [docs/assessment02.md](docs/assessment02.md)).
+- **Data architecture & reliability** — append-only approval events with concurrency-safe
+  approve/reject decisions, and idempotent execution via `Idempotency-Key` for safe retries
+  (see [docs/assessment03.md](docs/assessment03.md)).
+- **Platform security** — AES-256-GCM encrypted secret storage, scoped API keys, per-agent tool
+  allowlists, prompt-injection screening and output redaction
+  (see [docs/assessment04.md](docs/assessment04.md)).
 - **FastAPI boundary** — stateless deterministic chunking and token estimation, authenticated with a
   service token.
 - **Operations** — Docker Compose, health/readiness, Prometheus metrics, structured redacted logs,

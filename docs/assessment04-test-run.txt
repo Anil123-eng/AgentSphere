@@ -1,0 +1,13 @@
+AgentSphere — Assessment 04 test run (captured)
+Command: npm run test:api -- assessment04   (vitest run)
+
+ ✓ test/assessment04.integration.test.ts > issues scoped API keys and enforces scopes on execution
+ ✓ test/assessment04.integration.test.ts > stores tool secrets encrypted and never returns plaintext
+ ✓ test/assessment04.integration.test.ts > enforces the agent tool allowlist at execution time
+ ✓ test/assessment04.integration.test.ts > rejects prompt-injection attempts in system prompts
+ ✓ test/assessment04.integration.test.ts > redacts sensitive data from model output
+ ✓ test/assessment04.integration.test.ts > validates API key input and isolates keys across tenants
+
+ Test Files  1 passed (1)
+      Tests  6 passed (6)
+   Duration  6.20s

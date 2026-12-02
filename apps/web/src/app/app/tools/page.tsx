@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Globe, Link2, Plus, Power, Wrench } from 'lucide-react';
@@ -39,13 +39,13 @@ function CreateToolForm({ onClose }: { onClose: () => void }) {
   const {
     register,
     handleSubmit,
-    watch,
+    control,
     formState: { errors },
   } = useForm<ToolValues>({
     resolver: zodResolver(toolSchema),
     defaultValues: { name: '', description: '', kind: 'builtin', endpointUrl: '' },
   });
-  const kind = watch('kind');
+  const kind = useWatch({ control, name: 'kind' });
 
   const mutation = useMutation({
     mutationFn: (values: ToolValues) => {
