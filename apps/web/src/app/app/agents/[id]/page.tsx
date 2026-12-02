@@ -10,21 +10,25 @@ import { z } from 'zod';
 import {
   ArrowLeft,
   Check,
+  ExternalLink,
   GitBranch,
   History,
   Play,
   Save,
+  Send,
   Settings2,
   ShieldCheck,
   Sparkles,
+  Terminal,
   TriangleAlert,
 } from 'lucide-react';
-import type { AgentStatus, PromptVersion } from '@agentsphere/contracts';
+import type { AgentRunDetail, AgentStatus, PromptVersion } from '@agentsphere/contracts';
 import {
   createPromptVersion,
   getAgent,
   isApiError,
   listPromptVersions,
+  startAgentRun,
   updateAgent,
 } from '@/lib/api';
 import { Badge, StatusBadge } from '@/components/ui/badge';
@@ -48,6 +52,8 @@ export default function AgentDetailPage() {
   const queryClient = useQueryClient();
   const [preview, setPreview] = useState<PromptVersion | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [runMessage, setRunMessage] = useState('Summarize the latest customer request.');
+  const [runResult, setRunResult] = useState<AgentRunDetail | null>(null);
 
   const agentQuery = useQuery({
     queryKey: ['agent', id],
@@ -103,6 +109,16 @@ export default function AgentDetailPage() {
       void queryClient.invalidateQueries({ queryKey: ['agents'] });
       setPreview(null);
       setNotice(`Prompt version ${prompt.version} was saved.`);
+    },
+  });
+
+  const runMutation = useMutation({
+    mutationFn: (message: string) => startAgentRun(id, { message, variables: {} }),
+    onSuccess: (detail) => {
+      setRunResult(detail);
+      setNotice(null);
+      void queryClient.invalidateQueries({ queryKey: ['runs'] });
+      void queryClient.invalidateQueries({ queryKey: ['usage'] });
     },
   });
 
@@ -296,6 +312,90 @@ export default function AgentDetailPage() {
                   </Button>
                 </div>
               </form>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Terminal className="h-4 w-4 text-mint" /> Test console
+              </CardTitle>
+              <p className="mt-1 text-xs text-muted">
+                Executes a real backend run with trace events and usage accounting. Provider output
+                is clearly marked as simulated in this release.
+              </p>
+            </CardHeader>
+            <CardContent>
+              {runMutation.isError ? (
+                <div className="mb-4">
+                  <ErrorAlert
+                    message={
+                      isApiError(runMutation.error)
+                        ? runMutation.error.message
+                        : 'The run could not be started.'
+                    }
+                  />
+                </div>
+              ) : null}
+              <form
+                className="flex flex-col gap-3 sm:flex-row sm:items-end"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (runMessage.trim().length > 0) runMutation.mutate(runMessage.trim());
+                }}
+              >
+                <div className="flex-1">
+                  <Label htmlFor="run-message">Message</Label>
+                  <Input
+                    className="mt-2"
+                    id="run-message"
+                    onChange={(event) => setRunMessage(event.target.value)}
+                    placeholder="Ask the agent something..."
+                    value={runMessage}
+                  />
+                </div>
+                <Button
+                  disabled={runMessage.trim().length === 0}
+                  loading={runMutation.isPending}
+                  type="submit"
+                >
+                  <Send className="h-4 w-4" /> Run agent
+                </Button>
+              </form>
+
+              {runResult ? (
+                <div className="mt-5 rounded-lg border border-line bg-[#070d16] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Badge tone="success">succeeded</Badge>
+                      <span className="font-mono text-[10px] text-[#5f7394]">
+                        {runResult.run.usageInputTokens + runResult.run.usageOutputTokens} tokens
+                      </span>
+                    </div>
+                    <Link
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-mint hover:text-[#8ff5e6]"
+                      href={`/app/traces?run=${runResult.run.id}`}
+                    >
+                      Open trace <ExternalLink className="h-3 w-3" />
+                    </Link>
+                  </div>
+                  <p className="mt-3 whitespace-pre-wrap text-xs leading-6 text-[#c2cddd]">
+                    {runResult.run.output?.text}
+                  </p>
+                  {runResult.run.output?.citations?.length ? (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {runResult.run.output.citations.map((citation) => (
+                        <Badge key={citation}>{citation}</Badge>
+                      ))}
+                    </div>
+                  ) : null}
+                  <div className="mt-3 flex flex-wrap gap-3 border-t border-line pt-3 text-[10px] uppercase tracking-wide text-[#5f7394]">
+                    {runResult.traces.map((trace) => (
+                      <span key={trace.id}>{trace.eventType}</span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </CardContent>
           </Card>
 

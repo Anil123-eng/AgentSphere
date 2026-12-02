@@ -25,6 +25,7 @@ export const openApiDocument = {
     { name: 'Authentication' },
     { name: 'Organizations' },
     { name: 'Agents' },
+    { name: 'Subscriptions' },
     { name: 'Platform' },
   ],
   paths: {
@@ -294,6 +295,75 @@ export const openApiDocument = {
         responses: {
           '200': { description: 'Organizations' },
           '403': errorResponse,
+        },
+      },
+    },
+    '/v1/subscription': {
+      get: {
+        tags: ['Subscriptions'],
+        summary: 'Get the current plan, usage limits and available plans',
+        security: bearerSecurity,
+        responses: { '200': { description: 'Subscription' }, '401': errorResponse },
+      },
+    },
+    '/v1/subscription/plan': {
+      post: {
+        tags: ['Subscriptions'],
+        summary: 'Change the organization plan (owner only)',
+        description:
+          'Updates the plan and synchronises the monthly usage limits enforced by the execution service.',
+        security: bearerSecurity,
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['plan'],
+                properties: { plan: { type: 'string', enum: ['free', 'pro', 'enterprise'] } },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Updated subscription' },
+          '400': errorResponse,
+          '403': errorResponse,
+          '409': errorResponse,
+        },
+      },
+    },
+    '/v1/subscription/invoices': {
+      get: {
+        tags: ['Subscriptions'],
+        summary: 'List simulated invoices',
+        security: bearerSecurity,
+        responses: { '200': { description: 'Invoices' }, '401': errorResponse },
+      },
+      post: {
+        tags: ['Subscriptions'],
+        summary: 'Generate an open invoice for the current period (owner only)',
+        security: bearerSecurity,
+        responses: {
+          '201': { description: 'Generated invoice' },
+          '403': errorResponse,
+          '409': errorResponse,
+        },
+      },
+    },
+    '/v1/subscription/invoices/{id}/pay': {
+      post: {
+        tags: ['Subscriptions'],
+        summary: 'Mark an open invoice as paid (owner only)',
+        security: bearerSecurity,
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        responses: {
+          '200': { description: 'Paid invoice' },
+          '403': errorResponse,
+          '404': errorResponse,
+          '409': errorResponse,
         },
       },
     },

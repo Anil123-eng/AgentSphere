@@ -15,6 +15,14 @@ import { authRouter } from './modules/auth/auth.routes.js';
 import { agentRouter } from './modules/agents/agent.routes.js';
 import { organizationRouter, platformRouter } from './modules/organizations/organization.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
+import { toolRouter } from './modules/tools/tool.routes.js';
+import { knowledgeRouter } from './modules/knowledge/knowledge.routes.js';
+import {
+  workflowRouter,
+  workflowRunRouter,
+} from './modules/workflows/workflow.routes.js';
+import { runRouter } from './modules/runs/run.routes.js';
+import { subscriptionRouter } from './modules/subscription/subscription.routes.js';
 import { openApiDocument } from './openapi.js';
 
 export function createApp(): express.Express {
@@ -70,7 +78,13 @@ export function createApp(): express.Express {
   app.use('/v1/auth', authRouter);
   app.use('/v1/organizations', organizationRouter);
   app.use('/v1/agents', agentRouter);
+  app.use('/v1/tools', toolRouter);
+  app.use('/v1/knowledge', knowledgeRouter);
+  app.use('/v1/workflows', workflowRouter);
+  app.use('/v1/workflow-runs', workflowRunRouter);
   app.use('/v1/platform', platformRouter);
+  app.use('/v1/subscription', subscriptionRouter);
+  app.use('/v1', runRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

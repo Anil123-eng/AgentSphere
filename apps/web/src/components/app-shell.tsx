@@ -9,6 +9,7 @@ import {
   Building2,
   ChevronDown,
   CircleCheck,
+  Gauge,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -18,6 +19,7 @@ import {
   Sparkles,
   UserCheck,
   Workflow,
+  Wrench,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -36,13 +38,15 @@ interface NavItem {
 const workspaceNavigation: NavItem[] = [
   { label: 'Overview', href: '/app', icon: LayoutDashboard },
   { label: 'Agents', href: '/app/agents', icon: Bot },
-  { label: 'Knowledge', href: '/app/knowledge', icon: Network, soon: true },
-  { label: 'Workflows', href: '/app/workflows', icon: Workflow, soon: true },
+  { label: 'Knowledge', href: '/app/knowledge', icon: Network },
+  { label: 'Tools', href: '/app/tools', icon: Wrench },
+  { label: 'Workflows', href: '/app/workflows', icon: Workflow },
+  { label: 'Usage', href: '/app/usage', icon: Gauge },
 ];
 
 const governanceNavigation: NavItem[] = [
   { label: 'Approvals', href: '/app/approvals', icon: UserCheck, soon: true },
-  { label: 'Execution traces', href: '/app/traces', icon: Activity, soon: true },
+  { label: 'Execution traces', href: '/app/traces', icon: Activity },
 ];
 
 function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: (() => void) | undefined }) {
@@ -160,10 +164,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mb-2 rounded-lg border border-mint/15 bg-mint/5 p-3">
           <div className="flex items-center gap-2">
             <Sparkles className="h-3.5 w-3.5 text-mint" />
-            <p className="text-[11px] font-medium text-ink">Foundation release</p>
+            <p className="text-[11px] font-medium text-ink">Builder release</p>
           </div>
           <p className="mt-1 text-[10px] leading-4 text-[#7185a5]">
-            Tenancy, auth, agents and prompts are live. More modules are on the roadmap.
+            Agents, prompts, knowledge, tools, workflows, traces and usage are live. Provider
+            execution is simulated.
           </p>
         </div>
         <div className="flex items-center gap-2.5 rounded-lg px-2 py-2">

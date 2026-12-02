@@ -17,6 +17,9 @@ knowledge-processing service.
 - **Full domain schema** — tools, knowledge, workflows, runs, traces, provider calls, usage limits,
   approvals, billing simulation, idempotency keys and job failures are provisioned for the next
   increments.
+- **Subscription simulation** — plan catalog (free/pro/enterprise), owner-only plan changes that
+  re-derive the enforced monthly usage limits, append-only plan-change history, and invoice
+  generation/payment derived from real usage (see [docs/assessment02.md](docs/assessment02.md)).
 - **FastAPI boundary** — stateless deterministic chunking and token estimation, authenticated with a
   service token.
 - **Operations** — Docker Compose, health/readiness, Prometheus metrics, structured redacted logs,

@@ -66,6 +66,13 @@ returned by register/login. Tenant context is always derived from the token; the
 | GET    | `/v1/agents/:id/prompts`            | any member                  | Immutable prompt history, newest first                  |
 | POST   | `/v1/agents/:id/prompts`            | owner, builder              | Create the next prompt version                          |
 | GET    | `/v1/agents/:id/prompts/:version`   | any member                  | Single historical version                               |
+| GET    | `/v1/subscription`                  | any member                  | Current plan, usage limits and available plans          |
+| POST   | `/v1/subscription/plan`             | owner                       | Change plan; syncs enforced monthly usage limits        |
+| GET    | `/v1/subscription/events`           | any member                  | Append-only plan-change history                         |
+| GET    | `/v1/subscription/invoices`         | any member                  | List simulated invoices; optional `status` filter       |
+| POST   | `/v1/subscription/invoices`         | owner                       | Generate an open invoice for the current period         |
+| GET    | `/v1/subscription/invoices/:id`     | any member                  | Single invoice detail                                   |
+| POST   | `/v1/subscription/invoices/:id/pay` | owner                       | Mark an open invoice as paid (simulated)                |
 
 Cross-tenant resource IDs return `404`. Insufficient role returns `403`.
 
@@ -81,6 +88,7 @@ Cross-tenant resource IDs return `404`. Insufficient role returns `403`.
 | `CONFLICT`            | 409    | Duplicate email, slug or other unique constraint |
 | `VERSION_CONFLICT`    | 409    | Stale optimistic-concurrency version             |
 | `RATE_LIMITED`        | 429    | Request limit exceeded                           |
+| `USAGE_LIMIT_EXCEEDED`| 429    | A plan or operator usage limit was reached       |
 | `INTERNAL_ERROR`      | 500    | Unexpected failure; details are not exposed      |
 
 ## Postman

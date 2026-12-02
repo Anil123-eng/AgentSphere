@@ -1,17 +1,35 @@
 import type {
   Agent,
   AgentListQuery,
+  AgentRun,
+  AgentRunDetail,
+  AgentRunListQuery,
   ApiErrorBody,
   ApiSuccess,
   CreateAgentInput,
+  CreateKnowledgeDocumentInput,
   CreatePromptVersionInput,
+  CreateToolInput,
+  CreateWorkflowInput,
+  KnowledgeDocument,
+  KnowledgeDocumentDetail,
   Member,
   Organization,
   PageMeta,
   PlatformOrganization,
   PromptVersion,
   SessionPayload,
+  StartAgentRunInput,
+  StartWorkflowRunInput,
+  Tool,
   UpdateAgentInput,
+  UpdateToolInput,
+  UpdateWorkflowInput,
+  UsageSummary,
+  Workflow,
+  WorkflowRun,
+  WorkflowRunDetail,
+  WorkflowRunListQuery,
 } from '@agentsphere/contracts';
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(
@@ -255,5 +273,179 @@ export async function listPlatformOrganizations(
     {},
     { signal },
   );
+  return body.data;
+}
+
+// ---------------------------------------------------------------------------
+// Assessment 01: tools, knowledge, workflows, runs and usage
+// ---------------------------------------------------------------------------
+
+function pageQuery(params: { page?: number; pageSize?: number }): string {
+  const search = new URLSearchParams();
+  if (params.page) search.set('page', String(params.page));
+  if (params.pageSize) search.set('pageSize', String(params.pageSize));
+  return search.toString();
+}
+
+export async function listTools(signal?: AbortSignal): Promise<Tool[]> {
+  const body = await request<ApiSuccess<Tool[]>>('/v1/tools', {}, { signal });
+  return body.data;
+}
+
+export async function createTool(input: CreateToolInput): Promise<Tool> {
+  const body = await request<ApiSuccess<Tool>>('/v1/tools', {
+    method: 'POST',
+    body: jsonBody(input),
+  });
+  return body.data;
+}
+
+export async function updateTool(id: string, input: UpdateToolInput): Promise<Tool> {
+  const body = await request<ApiSuccess<Tool>>(`/v1/tools/${id}`, {
+    method: 'PATCH',
+    body: jsonBody(input),
+  });
+  return body.data;
+}
+
+export async function listKnowledgeDocuments(signal?: AbortSignal): Promise<KnowledgeDocument[]> {
+  const body = await request<ApiSuccess<KnowledgeDocument[]>>(
+    '/v1/knowledge/documents',
+    {},
+    { signal },
+  );
+  return body.data;
+}
+
+export async function getKnowledgeDocument(
+  id: string,
+  signal?: AbortSignal,
+): Promise<KnowledgeDocumentDetail> {
+  const body = await request<ApiSuccess<KnowledgeDocumentDetail>>(
+    `/v1/knowledge/documents/${id}`,
+    {},
+    { signal },
+  );
+  return body.data;
+}
+
+export async function createKnowledgeDocument(
+  input: CreateKnowledgeDocumentInput,
+): Promise<KnowledgeDocumentDetail> {
+  const body = await request<ApiSuccess<KnowledgeDocumentDetail>>('/v1/knowledge/documents', {
+    method: 'POST',
+    body: jsonBody(input),
+  });
+  return body.data;
+}
+
+export async function deleteKnowledgeDocument(id: string): Promise<void> {
+  await request<void>(`/v1/knowledge/documents/${id}`, { method: 'DELETE' });
+}
+
+export async function listWorkflows(signal?: AbortSignal): Promise<Workflow[]> {
+  const body = await request<ApiSuccess<Workflow[]>>('/v1/workflows', {}, { signal });
+  return body.data;
+}
+
+export async function getWorkflow(id: string, signal?: AbortSignal): Promise<Workflow> {
+  const body = await request<ApiSuccess<Workflow>>(`/v1/workflows/${id}`, {}, { signal });
+  return body.data;
+}
+
+export async function createWorkflow(input: CreateWorkflowInput): Promise<Workflow> {
+  const body = await request<ApiSuccess<Workflow>>('/v1/workflows', {
+    method: 'POST',
+    body: jsonBody(input),
+  });
+  return body.data;
+}
+
+export async function updateWorkflow(id: string, input: UpdateWorkflowInput): Promise<Workflow> {
+  const body = await request<ApiSuccess<Workflow>>(`/v1/workflows/${id}`, {
+    method: 'PATCH',
+    body: jsonBody(input),
+  });
+  return body.data;
+}
+
+export async function startWorkflowRun(
+  id: string,
+  input: StartWorkflowRunInput,
+): Promise<WorkflowRunDetail> {
+  const body = await request<ApiSuccess<WorkflowRunDetail>>(`/v1/workflows/${id}/runs`, {
+    method: 'POST',
+    body: jsonBody(input),
+  });
+  return body.data;
+}
+
+export async function listWorkflowRuns(
+  params: Partial<WorkflowRunListQuery> = {},
+  signal?: AbortSignal,
+): Promise<{ runs: WorkflowRun[]; pagination: PageMeta }> {
+  const search = new URLSearchParams(pageQuery(params));
+  if (params.workflowId) search.set('workflowId', params.workflowId);
+  const body = await request<ApiSuccess<WorkflowRun[]>>(
+    `/v1/workflow-runs?${search.toString()}`,
+    {},
+    { signal },
+  );
+  return {
+    runs: body.data,
+    pagination: body.meta?.pagination ?? {
+      page: params.page ?? 1,
+      pageSize: params.pageSize ?? 20,
+      total: body.data.length,
+      totalPages: 1,
+    },
+  };
+}
+
+export async function getWorkflowRun(id: string, signal?: AbortSignal): Promise<WorkflowRunDetail> {
+  const body = await request<ApiSuccess<WorkflowRunDetail>>(
+    `/v1/workflow-runs/${id}`,
+    {},
+    { signal },
+  );
+  return body.data;
+}
+
+export async function startAgentRun(
+  agentId: string,
+  input: StartAgentRunInput,
+): Promise<AgentRunDetail> {
+  const body = await request<ApiSuccess<AgentRunDetail>>(`/v1/agents/${agentId}/runs`, {
+    method: 'POST',
+    body: jsonBody(input),
+  });
+  return body.data;
+}
+
+export async function listAgentRuns(
+  params: Partial<AgentRunListQuery> = {},
+  signal?: AbortSignal,
+): Promise<{ runs: AgentRun[]; pagination: PageMeta }> {
+  const search = new URLSearchParams(pageQuery(params));
+  if (params.agentId) search.set('agentId', params.agentId);
+  const body = await request<ApiSuccess<AgentRun[]>>(`/v1/runs?${search.toString()}`, {}, { signal });
+  return {
+    runs: body.data,
+    pagination: body.meta?.pagination ?? {
+      page: params.page ?? 1,
+      pageSize: params.pageSize ?? 20,
+      total: body.data.length,
+      totalPages: 1,
+    },
+  };
+}
+
+export async function getAgentRun(id: string, signal?: AbortSignal): Promise<AgentRunDetail> {
+  const body = await request<ApiSuccess<AgentRunDetail>>(`/v1/runs/${id}`, {}, { signal });
+  return body.data;
+}
+
+export async function getUsageSummary(signal?: AbortSignal): Promise<UsageSummary> {
+  const body = await request<ApiSuccess<UsageSummary>>('/v1/usage/summary', {}, { signal });
   return body.data;
 }
