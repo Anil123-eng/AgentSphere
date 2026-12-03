@@ -41,11 +41,12 @@ def test_extract_unsupported_mime_rejected() -> None:
 
 
 def test_extract_pdf_without_dependency() -> None:
-    # pypdf is not installed in the test environment; should raise ValidationError.
+    # pypdf may or may not be installed; malformed PDF must raise ValidationError,
+    # never a raw pypdf exception.
     try:
         extract_text(b"%PDF-1.4 fake", "application/pdf")
-    except ValidationError as exc:
-        assert "pypdf" in str(exc)
+    except ValidationError:
+        pass
     else:  # pragma: no cover
         raise AssertionError("expected ValidationError")
 

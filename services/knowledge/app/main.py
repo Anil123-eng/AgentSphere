@@ -2,6 +2,7 @@ import logging
 import time
 import uuid
 from datetime import UTC, datetime
+from uuid import UUID
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse

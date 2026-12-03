@@ -29,12 +29,19 @@ class PdfExtractor:
     def extract(self, data: bytes, mime_type: str) -> str:
         try:
             from pypdf import PdfReader
+            from pypdf.errors import PdfStreamError
         except ImportError as exc:
             raise ValidationError(
                 "PDF extraction requires the 'pypdf' optional dependency."
             ) from exc
 
-        reader = PdfReader(BytesIO(data))
+        try:
+            reader = PdfReader(BytesIO(data))
+        except PdfStreamError as exc:
+            raise ValidationError("Invalid or unreadable PDF file.") from exc
+        except Exception as exc:  # pragma: no cover - defensive
+            raise ValidationError("PDF extraction failed.") from exc
+
         parts: list[str] = []
         for page in reader.pages:
             try:
@@ -45,8 +52,6 @@ class PdfExtractor:
         if not text:
             raise ValidationError("No extractable text found in PDF.")
         return text
-
-
 class DocxExtractor:
     """Extract text from DOCX files using python-docx when available."""
 
