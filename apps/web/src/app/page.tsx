@@ -1,109 +1,6 @@
 import Link from 'next/link';
-import { clsx, type ClassValue } from 'clsx';
-import { twMerge } from 'tailwind-merge';
-import {
-  ArrowRight,
-  BarChart3,
-  Bot,
-  Database,
-  Home,
-  Layout,
-  LogIn,
-} from 'lucide-react';
-
-const NAV_LINKS = [
-  { label: 'Home', href: '/', icon: Home },
-  { label: 'Agents', href: '/agents', icon: Layout },
-  { label: 'Knowledge', href: '/knowledge', icon: Database },
-  { label: 'Analytics', href: '/analytics', icon: BarChart3 },
-];
-
-export function cn(...inputs: ClassValue[]): string {
-  return twMerge(clsx(inputs));
-}
-
-function Logo() {
-  return (
-    <Link href="/" className="flex items-center gap-2">
-      <span className="flex shrink-0 items-center justify-center rounded-lg bg-blue-50 p-1.5 text-blue-600">
-        <Bot className="h-5 w-5" />
-      </span>
-      <span className="text-xl font-bold tracking-tight">AgentSphere</span>
-    </Link>
-  );
-}
-
-function NavItem({
-  active,
-  children,
-  href,
-}: {
-  active?: boolean;
-  children: React.ReactNode;
-  href: string;
-}) {
-  return (
-    <Link
-      href={href}
-      className={cn(
-        'px-3 py-2 rounded-lg text-sm font-medium transition-colors',
-        active
-          ? 'bg-blue-50 text-blue-600'
-          : 'text-slate-600 hover:bg-blue-50 hover:text-blue-600',
-      )}
-    >
-      {children}
-    </Link>
-  );
-}
-
-function Header() {
-  return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/90 backdrop-blur supports-[backdrop-filter]:bg-white/60">
-      <div className="mx-auto max-w-7xl flex h-16 items-center justify-between px-6 sm:px-8 lg:px-12">
-        <div className="flex items-center gap-4">
-          <Logo />
-          <nav className="hidden items-center gap-8 md:flex">
-            {NAV_LINKS.map((link) => {
-              const Icon = link.icon;
-              const active = link.href === '/';
-              return (
-                <NavItem key={link.label} active={active} href={link.href}>
-                  <div className="flex items-center gap-1.5">
-                    <Icon
-                      className={cn(
-                        'h-4 w-4 shrink-0',
-                        active ? 'text-blue-600' : 'text-slate-400',
-                      )}
-                    />
-                    {link.label}
-                  </div>
-                </NavItem>
-              );
-            })}
-          </nav>
-        </div>
-        <div className="flex items-center gap-3">
-          <Link href="/login" className="hidden sm:inline-flex">
-            <button
-              className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-              aria-label="Login"
-            >
-              Login
-              <LogIn className="ml-1 h-3.5 w-3.5" />
-            </button>
-          </Link>
-          <button
-            className="md:hidden p-2 text-slate-600 hover:text-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-            aria-label="Open menu"
-          >
-            <LogIn className="h-5 w-5" />
-          </button>
-        </div>
-      </div>
-    </header>
-  );
-}
+import { ArrowRight, Bot } from 'lucide-react';
+import { Navbar } from '@/components/navbar';
 
 function HeroIcon() {
   return (
@@ -118,8 +15,8 @@ function HeroIcon() {
 function PrimaryButton() {
   return (
     <Link
-      href="#"
-      className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-blue-600 text-white text-sm font-medium transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+      href="/agents"
+      className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-blue-600 text-white text-sm font-medium transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 shadow-sm"
     >
       Get Started
       <ArrowRight className="h-3.5 w-3.5" />
@@ -130,17 +27,17 @@ function PrimaryButton() {
 function SecondaryButton() {
   return (
     <Link
-      href="#"
-      className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg border border-slate-200 bg-white text-slate-900 text-sm font-medium transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+      href="/login"
+      className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg border border-slate-200 bg-white text-slate-900 text-sm font-medium transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 shadow-sm"
     >
-      Learn More
+      Login
     </Link>
   );
 }
 
-function Actions({ className }: { className?: string }) {
+function Actions() {
   return (
-    <div className={cn('flex flex-col sm:flex-row items-center justify-center gap-4', className)}>
+    <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mt-12">
       <PrimaryButton />
       <SecondaryButton />
     </div>
@@ -163,14 +60,14 @@ function Wave() {
 export default function HomePage() {
   return (
     <div className="min-h-screen bg-white text-slate-900">
-      <Header />
+      <Navbar />
       <main className="flex-1 flex flex-col items-center justify-center px-6">
         <HeroIcon />
         <h1 className="mt-8 text-4xl font-bold tracking-tight">AgentSphere</h1>
         <p className="mt-6 max-w-2xl text-lg text-slate-600 text-center leading-relaxed">
           Build, manage and run AI agents with ease
         </p>
-        <Actions className="mt-12" />
+        <Actions />
       </main>
       <Wave />
     </div>

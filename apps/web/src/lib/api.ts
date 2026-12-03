@@ -449,3 +449,19 @@ export async function getUsageSummary(signal?: AbortSignal): Promise<UsageSummar
   const body = await request<ApiSuccess<UsageSummary>>('/v1/usage/summary', {}, { signal });
   return body.data;
 }
+
+export async function forgotPassword(email: string): Promise<void> {
+  await request<void>(
+    '/v1/auth/forgot-password',
+    { method: 'POST', body: jsonBody({ email }) },
+    { retryAuth: false },
+  );
+}
+
+export async function resetPassword(token: string, password: string): Promise<void> {
+  await request<void>(
+    '/v1/auth/reset-password',
+    { method: 'POST', body: jsonBody({ token, password }) },
+    { retryAuth: false },
+  );
+}

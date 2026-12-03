@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type {
+  ForgotPasswordInput,
   LoginInput,
   MembershipRole,
   RegisterInput,
+  ResetPasswordInput,
   SessionOrganization,
   SessionPayload,
   SessionUser,
@@ -14,10 +16,10 @@ import type { Db } from '../../db/client.js';
 import { query, withTransaction } from '../../db/client.js';
 import { recordAudit } from '../../lib/audit.js';
 import { generateOpaqueToken, sha256 } from '../../lib/crypto.js';
-import { conflict, unauthorized } from '../../lib/errors.js';
+import { AppError, conflict, notFound, unauthorized } from '../../lib/errors.js';
 import { signAccessToken } from '../../lib/jwt.js';
 import type { IssuedTokens } from '../../lib/cookies.js';
-import { hashPassword, verifyPassword } from '../../lib/password.js';
+import { hashPassword, verifyPassword, validatePasswordStrength } from '../../lib/password.js';
 
 interface RequestMeta {
   ip?: string;
@@ -163,6 +165,13 @@ async function issueSession(
 }
 
 export async function registerUser(input: RegisterInput, meta: RequestMeta): Promise<AuthResult> {
+  const passwordValidation = validatePasswordStrength(input.password);
+  if (!passwordValidation.valid) {
+    throw new AppError(400, 'WEAK_PASSWORD', passwordValidation.errors.join(' '), {
+      details: passwordValidation.checks,
+    });
+  }
+
   const passwordHash = await hashPassword(input.password);
 
   try {
@@ -426,6 +435,81 @@ export async function switchOrganization(
     });
 
     return session;
+  });
+}
+
+export async function forgotPassword(
+  input: ForgotPasswordInput,
+  _meta: RequestMeta,
+): Promise<void> {
+  // Always succeed to prevent email enumeration. In production, send an email
+  // with a reset link containing the token.
+  const userResult = await query<{ id: string }>(
+    'SELECT id FROM users WHERE lower(email) = lower($1) LIMIT 1',
+    [input.email],
+  );
+  const user = userResult.rows[0];
+  if (!user) return;
+
+  const token = generateOpaqueToken();
+  const tokenHash = sha256(token);
+  const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+
+  await query(
+    `UPDATE users
+     SET password_reset_token = $2, password_reset_expires_at = $3
+     WHERE id = $1`,
+    [user.id, tokenHash, expiresAt],
+  );
+
+  // In production, email the reset token to the user.
+  // For development, the token would be delivered out-of-band.
+  return;
+}
+
+export async function resetPassword(
+  input: ResetPasswordInput,
+  meta: RequestMeta,
+): Promise<void> {
+  const tokenHash = sha256(input.token);
+
+  const userResult = await query<{ id: string }>(
+    `SELECT id FROM users
+     WHERE password_reset_token = $1
+       AND password_reset_expires_at > now()
+     LIMIT 1`,
+    [tokenHash],
+  );
+  const user = userResult.rows[0];
+  if (!user) throw notFound('Invalid or expired reset token.');
+
+  const passwordValidation = validatePasswordStrength(input.password);
+  if (!passwordValidation.valid) {
+    throw new AppError(400, 'WEAK_PASSWORD', passwordValidation.errors.join(' '), {
+      details: passwordValidation.checks,
+    });
+  }
+
+  const passwordHash = await hashPassword(input.password);
+
+  await withTransaction(async (client) => {
+    await client.query(
+      `UPDATE users
+       SET password_hash = $2,
+           password_reset_token = NULL,
+           password_reset_expires_at = NULL
+       WHERE id = $1`,
+      [user.id, passwordHash],
+    );
+
+    await recordAudit(client, {
+      organizationId: '',
+      actorUserId: user.id,
+      action: 'auth.password_reset_completed',
+      resourceType: 'session',
+      resourceId: user.id,
+      metadata: { ip: meta.ip },
+    });
   });
 }
 

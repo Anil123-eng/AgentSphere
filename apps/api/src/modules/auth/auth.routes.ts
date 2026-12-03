@@ -1,7 +1,9 @@
 import { Router, type Request } from 'express';
 import {
+  forgotPasswordSchema,
   loginSchema,
   registerSchema,
+  resetPasswordSchema,
   switchOrganizationSchema,
   type ApiSuccess,
   type SessionPayload,
@@ -13,10 +15,12 @@ import { parse } from '../../lib/validation.js';
 import { unauthorized } from '../../lib/errors.js';
 import {
   getSession,
+  forgotPassword,
   loginUser,
   logoutSession,
   refreshSession,
   registerUser,
+  resetPassword,
   switchOrganization,
 } from './auth.service.js';
 
@@ -105,3 +109,23 @@ authRouter.post('/switch-organization', authenticate, async (req, res) => {
   };
   res.json(body);
 });
+
+authRouter.post(
+  '/forgot-password',
+  authRateLimiter,
+  async (req, res) => {
+    const input = parse(forgotPasswordSchema, req.body);
+    await forgotPassword(input, requestMeta(req));
+    res.status(204).send();
+  },
+);
+
+authRouter.post(
+  '/reset-password',
+  authRateLimiter,
+  async (req, res) => {
+    const input = parse(resetPasswordSchema, req.body);
+    await resetPassword(input, requestMeta(req));
+    res.status(204).send();
+  },
+);

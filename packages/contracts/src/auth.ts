@@ -3,10 +3,15 @@ import { membershipRoleSchema, uuidSchema } from './common.js';
 
 export const passwordSchema = z
   .string()
-  .min(12, 'Password must be at least 12 characters')
+  .min(8, 'Password must be at least 8 characters')
   .max(128, 'Password must be at most 128 characters')
-  .regex(/[A-Za-z]/, 'Password must contain a letter')
-  .regex(/[0-9]/, 'Password must contain a number');
+  .regex(/[A-Z]/, 'Password must contain at least one uppercase letter (A-Z)')
+  .regex(/[a-z]/, 'Password must contain at least one lowercase letter (a-z)')
+  .regex(/[0-9]/, 'Password must contain at least one numeric digit (0-9)')
+  .regex(
+    /[!@#$%^&*()_+\-=[\]{}|;:,.<>?]/,
+    'Password must contain at least one special character',
+  );
 
 export const emailSchema = z
   .string()
@@ -41,6 +46,15 @@ export const switchOrganizationSchema = z.object({
   organizationId: uuidSchema,
 });
 
+export const forgotPasswordSchema = z.object({
+  email: emailSchema,
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(1, 'Reset token is required'),
+  password: passwordSchema,
+});
+
 export interface SessionOrganization {
   id: string;
   name: string;
@@ -65,3 +79,5 @@ export interface SessionPayload {
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type SwitchOrganizationInput = z.infer<typeof switchOrganizationSchema>;
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;

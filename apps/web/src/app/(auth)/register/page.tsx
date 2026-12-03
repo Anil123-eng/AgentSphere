@@ -12,8 +12,10 @@ import { organizationSlugSchema, passwordSchema } from '@agentsphere/contracts';
 import { isApiError, register as registerAccount } from '@/lib/api';
 import { sessionKey } from '@/hooks/use-session';
 import { Button } from '@/components/ui/button';
-import { FieldError, FieldHint, Input, Label } from '@/components/ui/input';
+import { FieldError, Input, Label } from '@/components/ui/input';
 import { ErrorAlert } from '@/components/ui/feedback';
+import { PasswordRequirements } from '@/components/password-requirements';
+import { validatePasswordStrength } from '@/lib/password-validation';
 
 const formSchema = z
   .object({
@@ -44,6 +46,7 @@ export default function RegisterPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [slugTouched, setSlugTouched] = useState(false);
 
   const {
@@ -51,6 +54,7 @@ export default function RegisterPage() {
     handleSubmit,
     setValue,
     formState: { errors },
+    watch,
   } = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -78,6 +82,18 @@ export default function RegisterPage() {
       router.refresh();
     },
   });
+
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const password = watch('password', '');
+  const passwordValidation = validatePasswordStrength(password);
+
+  const isPasswordValid =
+    passwordValidation.valid && !errors.password;
+
+  const canSubmit =
+    isPasswordValid &&
+    !errors.confirmPassword &&
+    !mutation.isPending;
 
   return (
     <div className="animate-fade-up">
@@ -172,9 +188,13 @@ export default function RegisterPage() {
               autoComplete="new-password"
               className="pr-11"
               id="password"
-              placeholder="At least 12 characters"
+              placeholder="Create a strong password"
               type={showPassword ? 'text' : 'password'}
-              {...register('password')}
+              {...register('password', {
+                onChange: (event) => {
+                  setValue('password', event.target.value);
+                },
+              })}
             />
             <button
               aria-label={showPassword ? 'Hide password' : 'Show password'}
@@ -185,27 +205,51 @@ export default function RegisterPage() {
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
-          <FieldHint>Use 12+ characters with at least one letter and one number.</FieldHint>
+          <PasswordRequirements
+            password={password}
+            checks={passwordValidation.checks}
+          />
           <FieldError message={errors.password?.message} />
         </div>
 
         <div>
           <Label htmlFor="confirmPassword">Confirm password</Label>
-          <Input
-            autoComplete="new-password"
-            className="mt-2"
-            id="confirmPassword"
-            placeholder="Repeat your password"
-            type={showPassword ? 'text' : 'password'}
-            {...register('confirmPassword')}
-          />
+          <div className="relative mt-2">
+            <Input
+              autoComplete="new-password"
+              className="pr-11"
+              id="confirmPassword"
+              placeholder="Repeat your password"
+              type={showConfirmPassword ? 'text' : 'password'}
+              {...register('confirmPassword')}
+            />
+            <button
+              aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+              className="focus-ring absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-[#6f83a4] hover:text-ink"
+              onClick={() => setShowConfirmPassword((value) => !value)}
+              type="button"
+            >
+              {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
           <FieldError message={errors.confirmPassword?.message} />
         </div>
 
-        <Button className="w-full" loading={mutation.isPending} size="lg" type="submit">
+        <Button
+          className="w-full"
+          disabled={!canSubmit}
+          loading={mutation.isPending}
+          size="lg"
+          type="submit"
+        >
           <Sparkles className="h-4 w-4" />
           Create workspace
         </Button>
+        {!canSubmit && !mutation.isPending && !isPasswordValid && (
+          <p className="mt-2 text-xs text-slate-400 text-center">
+            Fix the password requirements above to continue.
+          </p>
+        )}
       </form>
 
       <p className="mt-6 text-center text-sm text-muted">

@@ -142,6 +142,12 @@ export default function LoginPage() {
       </form>
 
       <p className="mt-6 text-center text-sm text-muted">
+        Forgot your password?{' '}
+        <Link className="font-medium text-mint hover:text-[#8ff5e6]" href="/forgot-password">
+          Reset it
+        </Link>
+      </p>
+      <p className="mt-2 text-center text-sm text-muted">
         New to AgentSphere?{' '}
         <Link className="font-medium text-mint hover:text-[#8ff5e6]" href="/register">
           Create a workspace
