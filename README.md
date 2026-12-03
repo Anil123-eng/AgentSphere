@@ -10,13 +10,23 @@ knowledge-processing service.
 - **Tenancy and identity** — organization registration, memberships, organization switching and a
   platform-administrator directory.
 - **Authentication** — httpOnly cookie sessions, 15-minute access JWTs, opaque rotating refresh
-  tokens, token-family reuse revocation, bcrypt password hashing and server-side RBAC.
+  tokens, token-family reuse revocation, bcrypt password hashing (cost 12), server-side RBAC,
+  password strength validation on register, and a full forgot/reset password flow with SHA-256-hashed
+  single-use reset tokens valid for one hour.
 - **Agent builder** — create/list/read/update agents, optimistic concurrency, and immutable system
   prompt versions with change notes.
 - **Audit trail** — critical mutations recorded with actor, tenant, request ID and IP.
+- **Tool execution engine** — execute HTTP tools with encrypted secrets, configurable timeouts, and
+  audit logging (POST `/v1/tools/:id/execute`).
+- **Scheduled workflows** — cron-style workflow scheduling with idempotency and N+1 query fixes.
+- **Agent delegations** — delegate work between agents with scoped permissions.
+- **Evaluation** — dataset creation and evaluation run tracking.
+- **Quota & operational cost controls** — per-organization limits on runs, tokens, and cost, with
+  backend-enforced quota checks before run creation (Assessment 14).
+- **Safety & incident controls** — circuit breakers per provider, execution guards for runaway loop
+  protection with step/duration/cost limits, and tenant-isolated incident tracking (Assessment 15).
 - **Full domain schema** — tools, knowledge, workflows, runs, traces, provider calls, usage limits,
-  approvals, billing simulation, idempotency keys and job failures are provisioned for the next
-  increments.
+  approvals, billing simulation, idempotency keys and job failures.
 - **Subscription simulation** — plan catalog (free/pro/enterprise), owner-only plan changes that
   re-derive the enforced monthly usage limits, append-only plan-change history, and invoice
   generation/payment derived from real usage (see [docs/assessment02.md](docs/assessment02.md)).
@@ -30,8 +40,9 @@ knowledge-processing service.
   service token.
 - **Operations** — Docker Compose, health/readiness, Prometheus metrics, structured redacted logs,
   graceful shutdown, database migration runner, CI workflow and tests.
-- **UI** — responsive App Router workspace for overview, agents, prompt history, settings, platform
-  tenants and scaffolded module pages.
+- **UI** — responsive App Router workspace for overview, agents, analytics, knowledge, prompt
+  history, settings, platform tenants and scaffolded module pages, plus forgot-password and
+  reset-password flows with real-time password validation.
 
 ## Architecture
 
@@ -42,11 +53,11 @@ Browser
 Next.js 16 (apps/web) ───────► Express 5 API (apps/api) ───────► PostgreSQL 16
   App Router, TanStack Query       business rules, RBAC,             system of record
   React Hook Form + Zod            transactions, audit
-                                        │
-                                        ├───────────────────────► Redis 7 (queues/cache)
-                                        │
-                                        └───────────────────────► FastAPI (services/knowledge)
-                                                                  stateless chunking
+                                         │
+                                         ├───────────────────────► Redis 7 (queues/cache)
+                                         │
+                                         └───────────────────────► FastAPI (services/knowledge)
+                                                                   stateless chunking
 ```
 
 - The **Express API** is the only business API and owns all authoritative writes.
@@ -72,6 +83,8 @@ npm run db:seed
 
 The local PostgreSQL container is exposed on **port 55432** to avoid collisions with a native
 PostgreSQL installation. All credentials in `.env.example` are development-only placeholders.
+
+For local PostgreSQL (without Docker), use `TEST_DATABASE_URL='postgresql://agentsphere:agentsphere_dev_password@localhost:5432/agentsphere_test'` when running tests against the `agentsphere_test` database.
 
 Run the applications:
 
@@ -144,31 +157,42 @@ apps/web                 Next.js App Router application
 packages/contracts       Shared Zod request schemas and TypeScript response types
 services/knowledge       FastAPI chunking service and pytest suite
 db/init                  Local database bootstrap (test database)
-docs                     Architecture, security, ADRs, Postman collection
+docs                     Architecture, security, ADRs, Postman collection, assessment docs
 .github/workflows        CI pipeline
 ```
 
 ## Testing
 
 API tests run against a real PostgreSQL database (`agentsphere_test`) and exercise registration,
-session rotation/reuse detection, RBAC, tenant isolation, agent CRUD and optimistic concurrency.
-They do not replace database constraints with mocks.
+session rotation/reuse detection, RBAC, tenant isolation, agent CRUD and optimistic concurrency,
+tool execution, quotas, safety/incident controls, and cross-tenant isolation. They do not replace
+database constraints with mocks.
 
 ```bash
-npm run test:api
-npm run test:web
-npm run test:knowledge
+npm run test:api        # 81 integration tests across 15 files
+npm run test:web        # web component tests
+npm run test:knowledge  # pytest for the FastAPI service (45 tests)
 ```
 
 The Playwright suite registers a fresh tenant, creates an agent and checks the prompt version
 surface. See [docs/testing.md](docs/testing.md).
 
+Assessment docs:
+
+- [docs/assessment02.md](docs/assessment02.md) — Subscription simulation
+- [docs/assessment03.md](docs/assessment03.md) — Data architecture & reliability
+- [docs/assessment04.md](docs/assessment04.md) — Platform security
+- [docs/assessment14.md](docs/assessment14.md) — Quota & operational cost controls
+- [docs/assessment15.md](docs/assessment15.md) — Safety controls & incident response
+
 ## Security notes
 
 - All untrusted input is validated with Zod on the server.
+- Passwords are hashed with bcrypt (cost 12); strength enforced on registration.
+- Reset tokens are SHA-256 hashed before storage, single-use, and expire after one hour.
 - Cookies are `httpOnly`, `SameSite=Lax`, and `Secure` in production.
 - State-changing requests with an untrusted `Origin` are rejected.
-- Login/registration are rate-limited.
+- Login/registration and password reset are rate-limited.
 - Refresh-token reuse revokes the entire token family.
 - Cross-tenant resource lookups return `404`.
 - Logs redact authorization headers, cookies and password/token fields.
