@@ -44,9 +44,9 @@ function StatCard({
         </div>
         <ArrowUpRight className="h-3.5 w-3.5 text-[#435675]" />
       </div>
-      <p className="mt-4 text-2xl font-semibold tracking-tight text-ink">
+      <div className="mt-4 text-2xl font-semibold tracking-tight text-ink">
         {loading ? <Skeleton className="h-8 w-12" /> : value}
-      </p>
+      </div>
       <p className="mt-1 text-xs font-medium text-[#8ea0bf]">{label}</p>
       <p className="mt-2 text-[11px] text-[#5f7394]">{detail}</p>
     </Card>
