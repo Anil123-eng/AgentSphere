@@ -205,7 +205,7 @@ async def ingest(request: IngestRequest) -> IngestResponse:
 async def ingestion_status(document_id: UUID) -> IngestResponse:
     """Return the latest ingestion record for a document (best-effort lookup)."""
     for record in _ingestions.values():
-        if record.get("document_id") == str(document_id):
+        if str(record.get("document_id")) == str(document_id):
             return IngestResponse(**record)
     raise ValueError(f"Ingestion record not found for document {document_id}")
 

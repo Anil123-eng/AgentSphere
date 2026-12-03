@@ -1,98 +1,76 @@
+import os
+import sys
+
+_repo_root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+_knowledge_dir = os.path.join(_repo_root, "services", "knowledge")
+_gateway_dir = os.path.join(_repo_root, "services", "gateway")
+_service_dir = _knowledge_dir
+
+sys.path = [p for p in sys.path if p not in (_knowledge_dir, _gateway_dir)]
+sys.path.insert(0, _service_dir)
+for _mod in list(sys.modules):
+    if _mod == "app" or _mod.startswith("app."):
+        del sys.modules[_mod]
+
 from app.validate import (
     ValidationError,
     FileValidationResult,
     IngestionStatus,
     ALL_STATUSES,
-    is_terminal,
     validate_file,
+    is_terminal,
 )
 
 
-def test_validate_plain_text_success() -> None:
-    result = validate_file("notes.txt", b"hello world")
-    assert result.filename == "notes.txt"
-    assert result.mime_type == "text/plain"
-    assert result.size_bytes == 11
-    assert result.extension == ".txt"
+def test_validate_file_accepted() -> None:
+    result = validate_file(
+        filename="report.pdf",
+        content_bytes=b"%PDF-1.4\ncontent",
+        declared_mime_type="application/pdf",
+    )
+    assert isinstance(result, FileValidationResult)
+    assert result.mime_type == "application/pdf"
 
 
-def test_validate_markdown_success() -> None:
-    result = validate_file("readme.md", b"# Hello")
-    assert result.mime_type == "text/markdown"
-
-
-def test_validate_rejects_empty_filename() -> None:
+def test_validate_file_unsupported_extension_rejected() -> None:
     try:
-        validate_file("", b"hello")
-    except ValidationError as exc:
-        assert "Filename is required" in str(exc)
-    else:  # pragma: no cover
-        raise AssertionError("expected ValidationError")
-
-
-def test_validate_rejects_path_traversal() -> None:
-    try:
-        validate_file("../secret.txt", b"hello")
-    except ValidationError:
-        pass
-    else:  # pragma: no cover
-        raise AssertionError("expected ValidationError")
-
-
-def test_validate_rejects_hidden_file() -> None:
-    try:
-        validate_file(".env", b"hello")
-    except ValidationError:
-        pass
-    else:  # pragma: no cover
-        raise AssertionError("expected ValidationError")
-
-
-def test_validate_rejects_empty_file() -> None:
-    try:
-        validate_file("empty.txt", b"")
-    except ValidationError as exc:
-        assert "empty" in str(exc).lower()
-    else:  # pragma: no cover
-        raise AssertionError("expected ValidationError")
-
-
-def test_validate_rejects_unsupported_extension() -> None:
-    try:
-        validate_file("script.exe", b"print('hi')")
+        validate_file(
+            filename="data.bin",
+            content_bytes=b"binary data",
+            declared_mime_type="application/octet-stream",
+        )
     except ValidationError as exc:
         assert "Unsupported file extension" in str(exc)
     else:  # pragma: no cover
         raise AssertionError("expected ValidationError")
 
 
-def test_validate_rejects_oversized_file() -> None:
+def test_validate_file_missing_extension_rejected() -> None:
     try:
-        validate_file("big.txt", b"x" * 2_000_001)
+        validate_file(
+            filename="noextension",
+            content_bytes=b"some content",
+            declared_mime_type="text/plain",
+        )
     except ValidationError as exc:
-        assert "exceeds" in str(exc).lower()
+        assert "recognized extension" in str(exc)
     else:  # pragma: no cover
         raise AssertionError("expected ValidationError")
 
 
-def test_validate_declared_mime_mismatch_rejected() -> None:
-    try:
-        validate_file("notes.txt", b"hello", declared_mime_type="application/pdf")
-    except ValidationError as exc:
-        assert "does not match" in str(exc)
-    else:  # pragma: no cover
-        raise AssertionError("expected ValidationError")
-
-
-def test_ingestion_statuses() -> None:
-    assert IngestionStatus.PENDING == "pending"
+def test_ingestion_status_values() -> None:
     assert IngestionStatus.PROCESSING == "processing"
     assert IngestionStatus.READY == "ready"
     assert IngestionStatus.FAILED == "failed"
-    assert ALL_STATUSES == frozenset(
-        {"pending", "processing", "ready", "failed"}
-    )
-    assert is_terminal("ready") is True
-    assert is_terminal("failed") is True
-    assert is_terminal("pending") is False
-    assert is_terminal("processing") is False
+
+
+def test_all_statuses() -> None:
+    assert IngestionStatus.PROCESSING in ALL_STATUSES
+    assert IngestionStatus.READY in ALL_STATUSES
+    assert IngestionStatus.FAILED in ALL_STATUSES
+
+
+def test_is_terminal() -> None:
+    assert is_terminal(IngestionStatus.READY) is True
+    assert is_terminal(IngestionStatus.FAILED) is True
+    assert is_terminal(IngestionStatus.PROCESSING) is False

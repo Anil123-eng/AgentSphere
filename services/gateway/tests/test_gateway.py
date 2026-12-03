@@ -1,5 +1,19 @@
 """Tests for the model gateway (Assessment 06)."""
 
+import os
+import sys
+
+_repo_root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+_knowledge_dir = os.path.join(_repo_root, "services", "knowledge")
+_gateway_dir = os.path.join(_repo_root, "services", "gateway")
+_service_dir = _gateway_dir
+
+sys.path = [p for p in sys.path if p not in (_knowledge_dir, _gateway_dir)]
+sys.path.insert(0, _service_dir)
+for _mod in list(sys.modules):
+    if _mod == "app" or _mod.startswith("app."):
+        del sys.modules[_mod]
+
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -65,7 +79,6 @@ def test_providers_health() -> None:
 
 
 def test_metrics_endpoint() -> None:
-    # Make a request first to generate metrics.
     client.post(
         "/v1/chat/completions",
         json={

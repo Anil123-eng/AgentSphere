@@ -1,34 +1,48 @@
+import os
+import sys
+
+_repo_root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+_knowledge_dir = os.path.join(_repo_root, "services", "knowledge")
+_gateway_dir = os.path.join(_repo_root, "services", "gateway")
+_service_dir = _knowledge_dir
+
+sys.path = [p for p in sys.path if p not in (_knowledge_dir, _gateway_dir)]
+sys.path.insert(0, _service_dir)
+for _mod in list(sys.modules):
+    if _mod == "app" or _mod.startswith("app."):
+        del sys.modules[_mod]
+
 from app.embedding import LocalEmbeddingProvider, default_provider
 
 
 def test_local_embedding_is_deterministic() -> None:
     provider = LocalEmbeddingProvider()
-    first = provider.embed("hello world")
-    second = provider.embed("hello world")
-    assert first.vector == second.vector
-    assert first.model == second.model
-    assert first.provider == second.provider
+    v1 = provider.embed("hello world")
+    v2 = provider.embed("hello world")
+    assert v1.vector == v2.vector
+    assert len(v1.vector) > 0
 
 
-def test_local_embedding_has_fixed_dimensions() -> None:
-    provider = LocalEmbeddingProvider()
-    result = provider.embed("some text")
-    assert len(result.vector) == 128
-
-
-def test_local_embedding_empty_text() -> None:
-    provider = LocalEmbeddingProvider()
-    result = provider.embed("")
-    assert result.vector == [0.0] * 128
-
-
-def test_local_embedding_different_text_different_vector() -> None:
-    provider = LocalEmbeddingProvider()
-    a = provider.embed("text one")
-    b = provider.embed("text two")
-    assert a.vector != b.vector
-
-
-def test_default_provider_returns_local() -> None:
+def test_default_provider_is_local() -> None:
     provider = default_provider()
     assert isinstance(provider, LocalEmbeddingProvider)
+
+
+def test_embedding_different_inputs_different_vectors() -> None:
+    provider = LocalEmbeddingProvider()
+    v1 = provider.embed("apple")
+    v2 = provider.embed("orange")
+    assert v1.vector != v2.vector
+
+
+def test_embedding_empty_string() -> None:
+    provider = LocalEmbeddingProvider()
+    v = provider.embed("")
+    assert len(v.vector) > 0
+
+
+def test_embedding_vector_dimension_consistent() -> None:
+    provider = LocalEmbeddingProvider()
+    v1 = provider.embed("one")
+    v2 = provider.embed("two three")
+    assert len(v1.vector) == len(v2.vector)

@@ -1,3 +1,17 @@
+import os
+import sys
+
+_repo_root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+_knowledge_dir = os.path.join(_repo_root, "services", "knowledge")
+_gateway_dir = os.path.join(_repo_root, "services", "gateway")
+_service_dir = _knowledge_dir
+
+sys.path = [p for p in sys.path if p not in (_knowledge_dir, _gateway_dir)]
+sys.path.insert(0, _service_dir)
+for _mod in list(sys.modules):
+    if _mod == "app" or _mod.startswith("app."):
+        del sys.modules[_mod]
+
 from app.extraction import extract_text
 from app.validate import ValidationError
 
@@ -41,8 +55,6 @@ def test_extract_unsupported_mime_rejected() -> None:
 
 
 def test_extract_pdf_without_dependency() -> None:
-    # pypdf may or may not be installed; malformed PDF must raise ValidationError,
-    # never a raw pypdf exception.
     try:
         extract_text(b"%PDF-1.4 fake", "application/pdf")
     except ValidationError:

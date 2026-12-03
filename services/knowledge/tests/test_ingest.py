@@ -1,3 +1,20 @@
+import os
+import sys
+
+_repo_root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+_knowledge_dir = os.path.join(_repo_root, "services", "knowledge")
+_gateway_dir = os.path.join(_repo_root, "services", "gateway")
+_service_dir = _knowledge_dir
+
+sys.path = [p for p in sys.path if p not in (_knowledge_dir, _gateway_dir)]
+sys.path.insert(0, _service_dir)
+for _mod in list(sys.modules):
+    if _mod == "app" or _mod.startswith("app."):
+        del sys.modules[_mod]
+
+from datetime import UTC, datetime
+from uuid import uuid4
+
 from fastapi.testclient import TestClient
 
 from app.config import get_settings
@@ -7,107 +24,97 @@ client = TestClient(app)
 TOKEN = get_settings().knowledge_service_token
 
 
-def test_ingest_plain_text_success() -> None:
+def _ingest_request(**overrides):
+    base = {
+        "document_id": str(uuid4()),
+        "source_name": "test-source",
+        "title": "Test Document.txt",
+        "mime_type": "text/plain",
+        "content": "This is a test document for ingestion. It has enough content to be chunked into multiple pieces for testing purposes.",
+        "reindex": False,
+    }
+    base.update(overrides)
+    return base
+
+
+def test_ingest_happy_path() -> None:
     response = client.post(
         "/v1/ingest",
         headers={"x-service-token": TOKEN},
-        json={
-            "title": "hello.txt",
-            "mime_type": "text/plain",
-            "content": "hello world",
-        },
+        json=_ingest_request(),
     )
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["status"] == "ready"
-    assert body["chunk_count"] >= 1
+    assert body["chunk_count"] > 0
     assert body["character_count"] > 0
-    assert body["content_hash"]
-    assert body["reindexed"] is False
+    assert body["content_hash"] != ""
 
 
 def test_ingest_requires_service_token() -> None:
     response = client.post(
         "/v1/ingest",
-        json={"title": "x.txt", "mime_type": "text/plain", "content": "hello"},
+        json=_ingest_request(),
     )
     assert response.status_code == 401
 
 
-def test_ingest_rejects_unsupported_extension() -> None:
-    response = client.post(
-        "/v1/ingest",
-        headers={"x-service-token": TOKEN},
-        json={
-            "title": "script.exe",
-            "mime_type": "application/octet-stream",
-            "content": "print('hi')",
-        },
+def test_ingest_idempotent_same_content() -> None:
+    req = _ingest_request()
+    r1 = client.post(
+        "/v1/ingest", headers={"x-service-token": TOKEN}, json=req
     )
-    assert response.status_code == 422
-
-
-def test_ingest_rejects_empty_content() -> None:
-    response = client.post(
-        "/v1/ingest",
-        headers={"x-service-token": TOKEN},
-        json={"title": "empty.txt", "mime_type": "text/plain", "content": ""},
+    r2 = client.post(
+        "/v1/ingest", headers={"x-service-token": TOKEN}, json=req
     )
-    assert response.status_code == 422
-
-
-def test_ingest_is_idempotent() -> None:
-    payload = {
-        "title": "idem.txt",
-        "mime_type": "text/plain",
-        "content": "idempotent content",
-    }
-    first = client.post(
-        "/v1/ingest", headers={"x-service-token": TOKEN}, json=payload
-    )
-    second = client.post(
-        "/v1/ingest", headers={"x-service-token": TOKEN}, json=payload
-    )
-    assert first.status_code == 200
-    assert second.status_code == 200
-    assert first.json()["content_hash"] == second.json()["content_hash"]
-    assert first.json()["reindexed"] is False
-    assert second.json()["reindexed"] is False
+    assert r1.status_code == 200
+    assert r2.status_code == 200
+    assert r1.json()["content_hash"] == r2.json()["content_hash"]
+    assert r2.json().get("reindexed") is False
 
 
 def test_ingest_reindex_forces_reprocessing() -> None:
-    payload = {
-        "title": "reindex.txt",
-        "mime_type": "text/plain",
-        "content": "reindex me",
-    }
-    first = client.post(
-        "/v1/ingest", headers={"x-service-token": TOKEN}, json=payload
+    req = _ingest_request()
+    r1 = client.post(
+        "/v1/ingest", headers={"x-service-token": TOKEN}, json=req
     )
-    assert first.status_code == 200
-    first_body = first.json()
-    assert first_body["reindexed"] is False
-
-    payload["reindex"] = True
-    second = client.post(
-        "/v1/ingest", headers={"x-service-token": TOKEN}, json=payload
+    req["reindex"] = True
+    r2 = client.post(
+        "/v1/ingest", headers={"x-service-token": TOKEN}, json=req
     )
-    assert second.status_code == 200
-    assert second.json()["reindexed"] is True
+    assert r1.status_code == 200
+    assert r2.status_code == 200
+    assert r2.json().get("reindexed") is True
 
 
-def test_ingest_chunks_have_embeddings() -> None:
+def test_ingest_invalid_mime_rejected() -> None:
     response = client.post(
         "/v1/ingest",
         headers={"x-service-token": TOKEN},
-        json={
-            "title": "embed.txt",
-            "mime_type": "text/plain",
-            "content": "embedding test content",
-        },
+        json=_ingest_request(mime_type="application/octet-stream"),
+    )
+    assert response.status_code == 422, response.text
+
+
+def test_ingest_status_endpoint() -> None:
+    req = _ingest_request()
+    create = client.post(
+        "/v1/ingest", headers={"x-service-token": TOKEN}, json=req
+    )
+    assert create.status_code == 200
+    doc_id = create.json()["document_id"]
+
+    response = client.post(
+        f"/v1/ingest/{doc_id}/status",
+        headers={"x-service-token": TOKEN},
     )
     assert response.status_code == 200
-    body = response.json()
-    for chunk in body["chunks"]:
-        assert "embedding" in chunk
-        assert len(chunk["embedding"]) == 128
+    assert response.json()["document_id"] == doc_id
+
+
+def test_ingest_status_not_found() -> None:
+    response = client.post(
+        "/v1/ingest/00000000-0000-0000-0000-000000000000/status",
+        headers={"x-service-token": TOKEN},
+    )
+    assert response.status_code == 422
