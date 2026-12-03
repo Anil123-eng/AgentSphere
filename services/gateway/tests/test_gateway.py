@@ -3,13 +3,23 @@
 import os
 import sys
 
-_repo_root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
-_knowledge_dir = os.path.join(_repo_root, "services", "knowledge")
-_gateway_dir = os.path.join(_repo_root, "services", "gateway")
-_service_dir = _gateway_dir
+_repo_root = os.path.normpath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")
+)
+_service_dir = os.path.join(_repo_root, "services", "gateway")
 
-sys.path = [p for p in sys.path if p not in (_knowledge_dir, _gateway_dir)]
-sys.path.insert(0, _service_dir)
+# Isolate this service's `app` package: remove every sys.path entry that
+# contains a competing `app` package (other AgentSphere services, PeopleCore,
+# etc.), then insert this service's directory first. Clear any cached `app`
+# modules from a previously imported service.
+sys.path = [
+    p
+    for p in sys.path
+    if not os.path.isdir(os.path.join(p, "app"))
+    or os.path.normpath(p) == os.path.normpath(_service_dir)
+]
+if _service_dir not in sys.path:
+    sys.path.insert(0, _service_dir)
 for _mod in list(sys.modules):
     if _mod == "app" or _mod.startswith("app."):
         del sys.modules[_mod]
