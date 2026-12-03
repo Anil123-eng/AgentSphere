@@ -46,6 +46,13 @@ export const updateToolSchema = z.object({
 
 export const toolIdParamSchema = z.object({ id: uuidSchema });
 
+export const executeToolSchema = z
+  .object({
+    payload: z.record(z.string(), z.unknown()).default({}),
+    timeoutSeconds: z.number().int().min(1).max(300).default(30),
+  })
+  .strict();
+
 export interface Tool {
   id: string;
   name: string;
@@ -59,6 +66,18 @@ export interface Tool {
   updatedAt: string;
 }
 
+export interface ToolExecutionResult {
+  toolId: string;
+  toolName: string;
+  status: 'succeeded' | 'failed' | 'timeout';
+  output: Record<string, unknown> | null;
+  errorMessage: string | null;
+  latencyMs: number | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
 export type ToolKind = z.infer<typeof toolKindSchema>;
 export type CreateToolInput = z.infer<typeof createToolSchema>;
 export type UpdateToolInput = z.infer<typeof updateToolSchema>;
+export type ExecuteToolInput = z.infer<typeof executeToolSchema>;

@@ -15,6 +15,8 @@ export const workflowStepInputSchema = z
         message: z.string().trim().max(2000).optional(),
         title: z.string().trim().min(2).max(200).optional(),
         description: z.string().trim().max(1000).optional(),
+        timeoutSeconds: z.number().int().min(1).max(3600).optional(),
+        idempotencyKey: z.string().trim().max(128).optional(),
       })
       .default({}),
   })
@@ -44,6 +46,11 @@ export const updateWorkflowSchema = z.object({
 
 export const startWorkflowRunSchema = z.object({
   message: z.string().trim().min(1).max(5000),
+  idempotencyKey: z.string().trim().max(128).optional(),
+});
+
+export const cancelWorkflowRunSchema = z.object({
+  reason: z.string().trim().max(500).optional(),
 });
 
 export const workflowIdParamSchema = z.object({ id: uuidSchema });
@@ -65,6 +72,8 @@ export interface WorkflowStep {
     message?: string;
     title?: string;
     description?: string;
+    timeoutSeconds?: number;
+    idempotencyKey?: string;
   };
 }
 
@@ -87,3 +96,4 @@ export type UpdateWorkflowInput = z.infer<typeof updateWorkflowSchema>;
 export type WorkflowStepInput = z.infer<typeof workflowStepInputSchema>;
 export type WorkflowRunListQuery = z.infer<typeof workflowRunListQuerySchema>;
 export type StartWorkflowRunInput = z.infer<typeof startWorkflowRunSchema>;
+export type CancelWorkflowRunInput = z.infer<typeof cancelWorkflowRunSchema>;

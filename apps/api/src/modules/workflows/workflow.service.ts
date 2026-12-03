@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type {
   CreateWorkflowInput,
@@ -17,6 +17,7 @@ import { query, withTransaction } from '../../db/client.js';
 import { recordAudit } from '../../lib/audit.js';
 import { AppError, conflict, notFound } from '../../lib/errors.js';
 import { performAgentRun } from '../runs/run.service.js';
+import { checkQuota } from '../quota/quota.service.js';
 
 interface WorkflowRow {
   id: string;
@@ -318,12 +319,30 @@ export async function updateWorkflow(
   });
 }
 
+interface RunResult {
+  run: WorkflowRunDetail;
+  replayed: boolean;
+}
+
 export async function startWorkflowRun(
   auth: AuthContext,
   workflowId: string,
   input: StartWorkflowRunInput,
   meta: { ip?: string; requestId?: string },
-): Promise<WorkflowRunDetail> {
+  idempotencyKey?: string,
+): Promise<RunResult> {
+  if (idempotencyKey) {
+    return startWorkflowRunIdempotent(auth, workflowId, input, meta, idempotencyKey);
+  }
+  return startWorkflowRunFresh(auth, workflowId, input, meta);
+}
+
+async function startWorkflowRunFresh(
+  auth: AuthContext,
+  workflowId: string,
+  input: StartWorkflowRunInput,
+  meta: { ip?: string; requestId?: string },
+): Promise<RunResult> {
   return withTransaction(async (client) => {
     const workflow = await findWorkflow(client, auth.organizationId, workflowId);
     if (workflow.status !== 'active') {
@@ -339,6 +358,15 @@ export async function startWorkflowRun(
 
     await validateStepTargets(client, auth.organizationId, workflow.steps);
 
+    const quotaResult = await checkQuota(auth, {
+      organizationId: auth.organizationId,
+      estimatedTokens: 0,
+      estimatedCostUsd: 0,
+    });
+    if (!quotaResult.allowed) {
+      throw new AppError(409, 'QUOTA_EXCEEDED', quotaResult.reason ?? 'Quota exceeded.');
+    }
+
     const created = await client.query<{ id: string }>(
       `INSERT INTO workflow_runs
          (organization_id, workflow_id, status, input, created_by, started_at)
@@ -346,147 +374,388 @@ export async function startWorkflowRun(
        RETURNING id`,
       [auth.organizationId, workflowId, JSON.stringify({ message: input.message }), auth.userId],
     );
-    const workflowRunId = created.rows[0]!.id;
-    const outputs: string[] = [];
+    const run = await executeWorkflowSteps(client, auth, workflow, created.rows[0]!.id, input.message, meta);
+    return { run, replayed: false };
+  });
+}
 
-    for (const step of workflow.steps) {
-      const stepRun = await client.query<{ id: string }>(
-        `INSERT INTO step_runs
-           (organization_id, workflow_run_id, workflow_step_id, status, input, started_at)
-         VALUES ($1, $2, $3, 'running', $4, now())
+async function startWorkflowRunIdempotent(
+  auth: AuthContext,
+  workflowId: string,
+  input: StartWorkflowRunInput,
+  meta: { ip?: string; requestId?: string },
+  idempotencyKey: string,
+): Promise<RunResult> {
+  const requestHash = createHash('sha256')
+    .update(JSON.stringify({ workflowId, message: input.message }))
+    .digest('hex');
+
+  try {
+    return await withTransaction(async (client) => {
+      const existing = await client.query<{ id: string; request_hash: string }>(
+        `SELECT id, request_hash FROM workflow_runs
+         WHERE organization_id = $1 AND idempotency_key = $2`,
+        [auth.organizationId, idempotencyKey],
+      );
+
+      const record = existing.rows[0];
+      if (record) {
+        if (record.request_hash !== requestHash) {
+          throw new AppError(
+            409,
+            'IDEMPOTENCY_KEY_REUSED',
+            'This idempotency key was already used with a different request.',
+          );
+        }
+        // Return the existing run (replayed).
+        const run = await findWorkflowRun(client, auth.organizationId, record.id);
+        return { run, replayed: true };
+      }
+
+      const workflow = await findWorkflow(client, auth.organizationId, workflowId);
+      if (workflow.status !== 'active') {
+        throw new AppError(
+          409,
+          'WORKFLOW_NOT_ACTIVE',
+          'Activate the workflow before starting a run.',
+        );
+      }
+      if (workflow.steps.length === 0) {
+        throw new AppError(409, 'WORKFLOW_EMPTY', 'The workflow has no steps to execute.');
+      }
+
+      await validateStepTargets(client, auth.organizationId, workflow.steps);
+
+      const created = await client.query<{ id: string }>(
+        `INSERT INTO workflow_runs
+           (organization_id, workflow_id, status, input, created_by, started_at, idempotency_key, request_hash)
+         VALUES ($1, $2, 'running', $3, $4, now(), $5, $6)
          RETURNING id`,
         [
           auth.organizationId,
-          workflowRunId,
-          step.id,
-          JSON.stringify({ message: input.message, step: step.name }),
+          workflowId,
+          JSON.stringify({ message: input.message }),
+          auth.userId,
+          idempotencyKey,
+          requestHash,
         ],
       );
-      const stepRunId = stepRun.rows[0]!.id;
+      const workflowRunId = created.rows[0]!.id;
 
-      if (step.type === 'agent' && step.config.agentId) {
-        const detail = await performAgentRun(
-          client,
-          auth,
-          step.config.agentId,
-          { message: input.message, variables: {} },
-          {
-            source: 'workflow',
-            workflowRunId,
-            ...(meta.requestId ? { meta: { requestId: meta.requestId } } : {}),
-          },
-        );
-        const text = detail.run.output?.text ?? '';
-        outputs.push(`${step.name}: ${text}`);
-        await completeStep(client, auth.organizationId, stepRunId, {
-          agentRunId: detail.run.id,
-          text,
-          citations: detail.run.output?.citations ?? [],
-          simulated: true,
-        });
-        continue;
-      }
-
-      if (step.type === 'tool' && step.config.toolId) {
-        const tool = await client.query<{ name: string; kind: string }>(
-          `SELECT name, kind FROM tools
-           WHERE organization_id = $1 AND id = $2 AND enabled = true`,
-          [auth.organizationId, step.config.toolId],
-        );
-        const target = tool.rows[0];
-        if (!target) {
-          throw new AppError(409, 'TOOL_UNAVAILABLE', `Tool for step "${step.name}" is unavailable.`);
-        }
-        const text = `Simulated ${target.kind} tool call to ${target.name}. External tool execution is disabled in this release.`;
-        outputs.push(`${step.name}: ${text}`);
-        await completeStep(client, auth.organizationId, stepRunId, {
-          toolId: step.config.toolId,
-          text,
-          simulated: true,
-        });
-        continue;
-      }
-
-      if (step.type === 'approval') {
-        await client.query(
-          `UPDATE step_runs
-           SET status = 'waiting_approval', output = $3
-           WHERE organization_id = $1 AND id = $2`,
-          [
-            auth.organizationId,
-            stepRunId,
-            JSON.stringify({ title: step.config.title ?? step.name, simulated: false }),
-          ],
-        );
-        await client.query(
-          `INSERT INTO approvals
-             (organization_id, workflow_run_id, step_run_id, status, title, description,
-              request_payload, requested_by)
-           VALUES ($1, $2, $3, 'pending', $4, $5, $6, $7)`,
-          [
-            auth.organizationId,
-            workflowRunId,
-            stepRunId,
-            (step.config.title ?? step.name).slice(0, 200),
-            (step.config.description ?? '').slice(0, 1000),
-            JSON.stringify({ workflowId, message: input.message }),
-            auth.userId,
-          ],
-        );
-        await client.query(
-          `UPDATE workflow_runs
-           SET status = 'waiting_approval', output = $3
-           WHERE organization_id = $1 AND id = $2`,
-          [
-            auth.organizationId,
-            workflowRunId,
-            JSON.stringify({ summary: outputs.join('\n\n'), awaitingApproval: step.name }),
-          ],
-        );
-        await recordAudit(client, {
-          organizationId: auth.organizationId,
-          actorUserId: auth.userId,
-          action: 'workflow.run.waiting_approval',
-          resourceType: 'workflow_run',
-          resourceId: workflowRunId,
-          metadata: { workflowId, step: step.name },
-          ...(meta.ip ? { ip: meta.ip } : {}),
-          ...(meta.requestId ? { requestId: meta.requestId } : {}),
-        });
-        return findWorkflowRun(client, auth.organizationId, workflowRunId);
-      }
-
-      throw new AppError(
-        409,
-        'STEP_UNSUPPORTED',
-        `Step "${step.name}" is missing a valid agent or tool target.`,
+      const run = await executeWorkflowSteps(client, auth, workflow, workflowRunId, input.message, meta);
+      return { run, replayed: false };
+    });
+  } catch (error) {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      (error as { code?: string }).code === '23505'
+    ) {
+      // Concurrent insert won; re-read and return the winner.
+      const stored = await query<{ id: string; request_hash: string }>(
+        `SELECT id, request_hash FROM workflow_runs
+         WHERE organization_id = $1 AND idempotency_key = $2`,
+        [auth.organizationId, idempotencyKey],
       );
+      const row = stored.rows[0];
+      if (row) {
+        if (row.request_hash !== requestHash) {
+          throw new AppError(
+            409,
+            'IDEMPOTENCY_KEY_REUSED',
+            'This idempotency key was already used with a different request.',
+          );
+        }
+        const run = await findWorkflowRun({ query } as unknown as Db, auth.organizationId, row.id);
+        return { run, replayed: true };
+      }
+    }
+    throw error;
+  }
+}
+
+async function executeWorkflowSteps(
+  client: PoolClient,
+  auth: AuthContext,
+  workflow: Workflow,
+  workflowRunId: string,
+  message: string,
+  meta: { ip?: string; requestId?: string },
+): Promise<WorkflowRunDetail> {
+  const outputs: string[] = [];
+
+  // Load the execution guard (if any) to enforce step/duration/cost limits.
+  const guard = await client.query<{
+    id: string;
+    max_steps: number;
+    max_duration_seconds: number;
+    max_cost_usd: number | null;
+    steps_used: number;
+    duration_seconds: number;
+    cost_usd: number;
+    status: string;
+  }>(
+    `SELECT id, max_steps, max_duration_seconds, max_cost_usd,
+            steps_used, duration_seconds, cost_usd, status
+     FROM execution_guards
+     WHERE workflow_run_id = $1`,
+    [workflowRunId],
+  );
+  let guardRow = guard.rows[0];
+  if (guardRow && guardRow.status !== 'active') {
+    throw new AppError(
+      409,
+      'EXECUTION_STOPPED',
+      'Execution for this run has been stopped by a safety guard.',
+    );
+  }
+
+  // Cumulative execution cost/duration tracked across steps for the guard.
+  let totalDurationMs = guardRow ? guardRow.duration_seconds * 1000 : 0;
+  let totalCostMicros = guardRow ? Math.round(Number(guardRow.cost_usd ?? 0) * 1_000_000) : 0;
+
+  for (const step of workflow.steps) {
+    const stepStartedAt = Date.now();
+
+    // Enforce per-step execution guard (runaway loop protection).
+    if (guardRow) {
+      const nextSteps = guardRow.steps_used + 1;
+      if (nextSteps > guardRow.max_steps) {
+        await client.query(
+          `UPDATE execution_guards
+           SET status = 'stopped', updated_at = now()
+           WHERE workflow_run_id = $1`,
+          [workflowRunId],
+        );
+        throw new AppError(
+          409,
+          'STEP_LIMIT_EXCEEDED',
+          `Step limit of ${guardRow.max_steps} exceeded; runaway loop protection triggered.`,
+        );
+      }
+      await client.query(
+        `UPDATE execution_guards
+         SET steps_used = $2, updated_at = now()
+         WHERE workflow_run_id = $1`,
+        [workflowRunId, nextSteps],
+      );
+      guardRow = { ...guardRow, steps_used: nextSteps };
     }
 
-    await client.query(
-      `UPDATE workflow_runs
-       SET status = 'succeeded', output = $3, finished_at = now(), updated_at = now()
-       WHERE organization_id = $1 AND id = $2`,
-      [
-        auth.organizationId,
-        workflowRunId,
-        JSON.stringify({ summary: outputs.join('\n\n'), simulated: true }),
-      ],
+    const stepRun = await client.query<{ id: string }>(
+      `INSERT INTO step_runs
+         (organization_id, workflow_run_id, workflow_step_id, status, input, started_at)
+       VALUES ($1, $2, $3, 'running', $4, now())
+       RETURNING id`,
+      [auth.organizationId, workflowRunId, step.id, JSON.stringify({ message, step: step.name })],
     );
+    const stepRunId = stepRun.rows[0]!.id;
 
-    await recordAudit(client, {
-      organizationId: auth.organizationId,
-      actorUserId: auth.userId,
-      action: 'workflow.run.succeeded',
-      resourceType: 'workflow_run',
-      resourceId: workflowRunId,
-      metadata: { workflowId, steps: workflow.steps.length, simulated: true },
-      ...(meta.ip ? { ip: meta.ip } : {}),
-      ...(meta.requestId ? { requestId: meta.requestId } : {}),
-    });
+    if (step.type === 'agent' && step.config.agentId) {
+      const detail = await performAgentRun(
+        client,
+        auth,
+        step.config.agentId,
+        { message, variables: {} },
+        {
+          source: 'workflow',
+          workflowRunId,
+          ...(meta.requestId ? { meta: { requestId: meta.requestId } } : {}),
+        },
+      );
+      const text = detail.run.output?.text ?? '';
+      outputs.push(`${step.name}: ${text}`);
+      await completeStep(client, auth.organizationId, stepRunId, {
+        agentRunId: detail.run.id,
+        text,
+        citations: detail.run.output?.citations ?? [],
+        simulated: true,
+      });
+      totalDurationMs += Date.now() - stepStartedAt;
+      totalCostMicros += detail.run.costMicros ?? 0;
+      if (guardRow) {
+        guardRow = await enforceExecutionGuardLimits(
+          client,
+          workflowRunId,
+          totalDurationMs,
+          totalCostMicros,
+        );
+      }
+      continue;
+    }
 
-    return findWorkflowRun(client, auth.organizationId, workflowRunId);
+    if (step.type === 'tool' && step.config.toolId) {
+      const tool = await client.query<{ name: string; kind: string }>(
+        `SELECT name, kind FROM tools
+         WHERE organization_id = $1 AND id = $2 AND enabled = true`,
+        [auth.organizationId, step.config.toolId],
+      );
+      const target = tool.rows[0];
+      if (!target) {
+        throw new AppError(409, 'TOOL_UNAVAILABLE', `Tool for step "${step.name}" is unavailable.`);
+      }
+      const text = `Simulated ${target.kind} tool call to ${target.name}. External tool execution is disabled in this release.`;
+      outputs.push(`${step.name}: ${text}`);
+      await completeStep(client, auth.organizationId, stepRunId, {
+        toolId: step.config.toolId,
+        text,
+        simulated: true,
+      });
+      totalDurationMs += Date.now() - stepStartedAt;
+      totalCostMicros += 50_000; // simulated tool call cost (0.05 cost units)
+      if (guardRow) {
+        guardRow = await enforceExecutionGuardLimits(
+          client,
+          workflowRunId,
+          totalDurationMs,
+          totalCostMicros,
+        );
+      }
+      continue;
+    }
+
+    if (step.type === 'approval') {
+      await client.query(
+        `UPDATE step_runs
+         SET status = 'waiting_approval', output = $3
+         WHERE organization_id = $1 AND id = $2`,
+        [auth.organizationId, stepRunId, JSON.stringify({ title: step.config.title ?? step.name, simulated: false })],
+      );
+      await client.query(
+        `INSERT INTO approvals
+           (organization_id, workflow_run_id, step_run_id, status, title, description,
+            request_payload, requested_by)
+         VALUES ($1, $2, $3, 'pending', $4, $5, $6, $7)`,
+        [
+          auth.organizationId,
+          workflowRunId,
+          stepRunId,
+          (step.config.title ?? step.name).slice(0, 200),
+          (step.config.description ?? '').slice(0, 1000),
+          JSON.stringify({ workflowId: workflow.id, message }),
+          auth.userId,
+        ],
+      );
+      await client.query(
+        `UPDATE workflow_runs
+         SET status = 'waiting_approval', output = $3
+         WHERE organization_id = $1 AND id = $2`,
+        [auth.organizationId, workflowRunId, JSON.stringify({ summary: outputs.join('\n\n'), awaitingApproval: step.name })],
+      );
+      await recordAudit(client, {
+        organizationId: auth.organizationId,
+        actorUserId: auth.userId,
+        action: 'workflow.run.waiting_approval',
+        resourceType: 'workflow_run',
+        resourceId: workflowRunId,
+        metadata: { workflowId: workflow.id, step: step.name },
+        ...(meta.ip ? { ip: meta.ip } : {}),
+        ...(meta.requestId ? { requestId: meta.requestId } : {}),
+      });
+      return findWorkflowRun(client, auth.organizationId, workflowRunId);
+    }
+
+    throw new AppError(
+      409,
+      'STEP_UNSUPPORTED',
+      `Step "${step.name}" is missing a valid agent or tool target.`,
+    );
+  }
+
+  await client.query(
+    `UPDATE workflow_runs
+     SET status = 'succeeded', output = $3, finished_at = now(), updated_at = now()
+     WHERE organization_id = $1 AND id = $2`,
+    [auth.organizationId, workflowRunId, JSON.stringify({ summary: outputs.join('\n\n'), simulated: true })],
+  );
+
+  await recordAudit(client, {
+    organizationId: auth.organizationId,
+    actorUserId: auth.userId,
+    action: 'workflow.run.succeeded',
+    resourceType: 'workflow_run',
+    resourceId: workflowRunId,
+    metadata: { workflowId: workflow.id, steps: workflow.steps.length, simulated: true },
+    ...(meta.ip ? { ip: meta.ip } : {}),
+    ...(meta.requestId ? { requestId: meta.requestId } : {}),
   });
+
+  return findWorkflowRun(client, auth.organizationId, workflowRunId);
+}
+
+/**
+ * Persists updated duration/cost to the execution guard and throws when a
+ * configured limit would be exceeded. Returns the refreshed guard row.
+ */
+async function enforceExecutionGuardLimits(
+  client: PoolClient,
+  workflowRunId: string,
+  totalDurationMs: number,
+  totalCostMicros: number,
+): Promise<{
+  id: string;
+  max_steps: number;
+  max_duration_seconds: number;
+  max_cost_usd: number | null;
+  steps_used: number;
+  duration_seconds: number;
+  cost_usd: number;
+  status: string;
+}> {
+  const durationSeconds = Math.floor(totalDurationMs / 1000);
+  const costUsd = totalCostMicros / 1_000_000;
+
+  const updated = await client.query<{
+    id: string;
+    max_steps: number;
+    max_duration_seconds: number;
+    max_cost_usd: number | null;
+    steps_used: number;
+    duration_seconds: number;
+    cost_usd: number;
+    status: string;
+  }>(
+    `UPDATE execution_guards
+     SET duration_seconds = $2, cost_usd = $3, updated_at = now()
+     WHERE workflow_run_id = $1
+     RETURNING id, max_steps, max_duration_seconds, max_cost_usd,
+              steps_used, duration_seconds, cost_usd, status`,
+    [workflowRunId, durationSeconds, costUsd],
+  );
+  const row = updated.rows[0]!;
+
+  if (row.max_duration_seconds !== null && durationSeconds > row.max_duration_seconds) {
+    await client.query(
+      `UPDATE execution_guards
+       SET status = 'stopped', updated_at = now()
+       WHERE workflow_run_id = $1`,
+      [workflowRunId],
+    );
+    throw new AppError(
+      409,
+      'DURATION_LIMIT_EXCEEDED',
+      `Duration limit of ${row.max_duration_seconds}s exceeded; run stopped.`,
+    );
+  }
+  if (row.max_cost_usd !== null && costUsd > Number(row.max_cost_usd)) {
+    await client.query(
+      `UPDATE execution_guards
+       SET status = 'stopped', updated_at = now()
+       WHERE workflow_run_id = $1`,
+      [workflowRunId],
+    );
+    throw new AppError(
+      409,
+      'COST_LIMIT_EXCEEDED',
+      `Cost limit of $${row.max_cost_usd} exceeded; run stopped.`,
+    );
+  }
+
+  return {
+    ...row,
+    max_cost_usd: row.max_cost_usd === null ? null : Number(row.max_cost_usd),
+    cost_usd: Number(row.cost_usd),
+  };
 }
 
 async function validateStepTargets(
@@ -637,6 +906,59 @@ export async function getWorkflowRun(
   runId: string,
 ): Promise<WorkflowRunDetail> {
   return findWorkflowRun({ query } as unknown as Db, auth.organizationId, runId);
+}
+
+export async function cancelWorkflowRun(
+  auth: AuthContext,
+  runId: string,
+  reason?: string,
+): Promise<WorkflowRunDetail> {
+  return withTransaction(async (client) => {
+    const run = await client.query<{ id: string; status: string }>(
+      `SELECT id, status FROM workflow_runs
+       WHERE organization_id = $1 AND id = $2`,
+      [auth.organizationId, runId],
+    );
+    const row = run.rows[0];
+    if (!row) throw notFound('Workflow run not found.');
+    if (row.status !== 'running' && row.status !== 'waiting_approval') {
+      throw new AppError(
+        409,
+        'WORKFLOW_NOT_CANCELLABLE',
+        `A ${row.status} workflow run cannot be cancelled.`,
+      );
+    }
+
+    await client.query(
+      `UPDATE workflow_runs
+       SET status = 'cancelled', cancelled_at = now(),
+           cancellation_reason = $3, updated_at = now()
+       WHERE organization_id = $1 AND id = $2`,
+      [auth.organizationId, runId, reason ?? null],
+    );
+
+    // Cancel any in-flight step runs.
+    await client.query(
+      `UPDATE step_runs
+       SET status = 'cancelled', cancelled_at = now(),
+           cancellation_reason = $3
+       WHERE organization_id = $1 AND workflow_run_id = $2
+         AND status IN ('running', 'waiting_approval')`,
+      [auth.organizationId, runId, reason ?? null],
+    );
+
+    await recordAudit(client, {
+      organizationId: auth.organizationId,
+      actorUserId: auth.userId,
+      action: 'workflow.run.cancelled',
+      resourceType: 'workflow_run',
+      resourceId: runId,
+      metadata: { reason },
+      ...(reason ? { cancellationReason: reason } : {}),
+    });
+
+    return findWorkflowRun(client, auth.organizationId, runId);
+  });
 }
 
 function isUniqueViolation(error: unknown, constraint: string): boolean {

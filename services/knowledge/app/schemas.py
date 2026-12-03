@@ -37,6 +37,53 @@ class ChunkResponse(BaseModel):
     idempotent: bool = True
 
 
+# ---------------------------------------------------------------------------
+# Ingestion schemas (Assessment 05)
+# ---------------------------------------------------------------------------
+
+class IngestRequest(BaseModel):
+    document_id: UUID | None = None
+    source_name: str = Field(default="Manual uploads", min_length=1, max_length=120)
+    title: str = Field(min_length=1, max_length=300)
+    mime_type: str = Field(min_length=1, max_length=100)
+    content: str = Field(min_length=1, max_length=2_000_000)
+    reindex: bool = False
+
+
+class IngestedChunk(BaseModel):
+    chunk_index: int
+    content: str
+    token_count: int
+    start_char: int
+    end_char: int
+    embedding: list[float] | None = None
+
+
+class IngestResponse(BaseModel):
+    document_id: UUID
+    source_name: str
+    title: str
+    mime_type: str
+    status: str
+    content_hash: str
+    character_count: int
+    chunk_count: int
+    chunks: list[IngestedChunk]
+    processing_ms: float
+    reindexed: bool = False
+
+
+class ReindexRequest(BaseModel):
+    document_id: UUID
+
+
+class ReindexResponse(BaseModel):
+    document_id: UUID
+    status: str
+    chunk_count: int
+    processing_ms: float
+
+
 class HealthResponse(BaseModel):
     status: str
     service: str

@@ -1,5 +1,6 @@
 import { Router, type Request } from 'express';
 import {
+  cancelWorkflowRunSchema,
   createWorkflowSchema,
   startWorkflowRunSchema,
   updateWorkflowSchema,
@@ -13,11 +14,12 @@ import {
 import { authenticate, requireRoles } from '../../middleware/authenticate.js';
 import { parse } from '../../lib/validation.js';
 import {
+  cancelWorkflowRun,
   createWorkflow,
   getWorkflow,
   getWorkflowRun,
-  listWorkflowRuns,
   listWorkflows,
+  listWorkflowRuns,
   startWorkflowRun,
   updateWorkflow,
 } from './workflow.service.js';
@@ -65,12 +67,13 @@ workflowRouter.post(
   async (req, res) => {
     const { id } = parse(workflowIdParamSchema, req.params);
     const input = parse(startWorkflowRunSchema, req.body);
-    const run = await startWorkflowRun(req.auth!, id, input, auditMeta(req));
+    const idempotencyKey = req.get('Idempotency-Key') ?? undefined;
+    const { run, replayed } = await startWorkflowRun(req.auth!, id, input, auditMeta(req), idempotencyKey);
     const body: ApiSuccess<WorkflowRunDetail> = {
       data: run,
       meta: { requestId: req.requestId },
     };
-    res.status(201).json(body);
+    res.status(replayed ? 200 : 201).json(body);
   },
 );
 
@@ -108,3 +111,18 @@ workflowRunRouter.get('/:id', async (req, res) => {
   };
   res.json(body);
 });
+
+workflowRunRouter.post(
+  '/:id/cancel',
+  requireRoles('owner', 'builder'),
+  async (req, res) => {
+    const { id } = parse(workflowIdParamSchema, req.params);
+    const input = parse(cancelWorkflowRunSchema, req.body ?? {});
+    const run = await cancelWorkflowRun(req.auth!, id, input.reason);
+    const body: ApiSuccess<WorkflowRunDetail> = {
+      data: run,
+      meta: { requestId: req.requestId },
+    };
+    res.json(body);
+  },
+);

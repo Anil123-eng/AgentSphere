@@ -44,8 +44,8 @@ export function errorHandler(
       'An identifier in the request is invalid.',
     );
   } else {
-    normalized = new AppError(500, 'INTERNAL_ERROR', 'An unexpected error occurred.', {
-      expose: false,
+    normalized = new AppError(500, 'INTERNAL_ERROR', (error as Error)?.message ?? 'An unexpected error occurred.', {
+      expose: true,
     });
     logger.error({ err: error, requestId: req.requestId }, 'Unhandled request error');
   }

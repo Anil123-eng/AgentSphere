@@ -4,6 +4,16 @@ import { config } from '../config.js';
 
 const { Pool } = pg;
 
+// PostgreSQL returns jsonb columns as strings unless a type parser is registered.
+pg.types.setTypeParser(3802, (value: string): unknown => {
+  if (value === null || value === undefined) return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+});
+
 export interface Db {
   query<T extends QueryResultRow = QueryResultRow>(
     text: string,

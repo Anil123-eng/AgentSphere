@@ -16,15 +16,23 @@ import { agentRouter } from './modules/agents/agent.routes.js';
 import { organizationRouter, platformRouter } from './modules/organizations/organization.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { toolRouter } from './modules/tools/tool.routes.js';
+import { toolExecutionRouter } from './modules/tools/tool-execution.routes.js';
+import { scheduledWorkflowRouter } from './modules/scheduled-workflows/scheduled-workflow.routes.js';
+import { agentDelegationRouter } from './modules/agent-delegations/agent-delegation.routes.js';
+import { evaluationRouter } from './modules/evaluation/evaluation.routes.js';
 import { knowledgeRouter } from './modules/knowledge/knowledge.routes.js';
 import {
   workflowRouter,
   workflowRunRouter,
 } from './modules/workflows/workflow.routes.js';
+import { modelProviderRouter } from './modules/model-providers/model-provider.routes.js';
+import { observabilityRouter } from './modules/observability/observability.routes.js';
 import { runRouter } from './modules/runs/run.routes.js';
 import { approvalRouter } from './modules/approvals/approval.routes.js';
 import { apiKeyRouter } from './modules/apikeys/api-key.routes.js';
 import { subscriptionRouter } from './modules/subscription/subscription.routes.js';
+import { quotaRouter } from './modules/quota/quota.routes.js';
+import { safetyRouter } from './modules/safety/safety.routes.js';
 import { openApiDocument } from './openapi.js';
 
 export function createApp(): express.Express {
@@ -85,9 +93,18 @@ export function createApp(): express.Express {
   app.use('/v1', runRouter);
   app.use('/v1/agents', agentRouter);
   app.use('/v1/tools', toolRouter);
+  app.use('/v1/tools', toolExecutionRouter);
+  app.use('/v1/scheduled-workflows', scheduledWorkflowRouter);
+  app.use('/v1/agent-delegations', agentDelegationRouter);
+  app.use('/v1/evaluation', evaluationRouter);
+  app.use('/v1/quota', quotaRouter);
+  app.use('/v1/safety', safetyRouter);
+  app.use('/v1/model-providers', modelProviderRouter);
   app.use('/v1/knowledge', knowledgeRouter);
   app.use('/v1/workflows', workflowRouter);
   app.use('/v1/workflow-runs', workflowRunRouter);
+  app.use('/v1/model-providers', modelProviderRouter);
+  app.use('/v1/observability', observabilityRouter);
   app.use('/v1/platform', platformRouter);
   app.use('/v1/subscription', subscriptionRouter);
   app.use('/v1/approvals', approvalRouter);
