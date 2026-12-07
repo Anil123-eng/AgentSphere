@@ -1,23 +1,3 @@
-import importlib.util
-import os
-import sys
-
-_service_dir = os.path.normpath(
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")
-)
-_app_dir = os.path.join(_service_dir, "services", "knowledge", "app")
-
-_app_pkg = importlib.util.module_from_spec(
-    importlib.util.spec_from_loader("app", loader=None)
-)
-_app_pkg.__path__ = [_app_dir]
-_app_pkg.__file__ = os.path.join(_app_dir, "__init__.py")
-sys.modules["app"] = _app_pkg
-
-for _mod in list(sys.modules):
-    if _mod.startswith("app."):
-        del sys.modules[_mod]
-
 from app.validate import (
     ValidationError,
     FileValidationResult,
