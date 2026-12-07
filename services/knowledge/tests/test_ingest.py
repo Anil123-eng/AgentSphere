@@ -1,22 +1,29 @@
+import importlib.util
 import os
 import sys
 
-_repo_root = os.path.normpath(
+_service_dir = os.path.normpath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")
 )
-_service_dir = os.path.join(_repo_root, "services", "knowledge")
+_app_dir = os.path.join(_service_dir, "services", "knowledge", "app")
+_app_main_path = os.path.join(_app_dir, "main.py")
 
-sys.path = [
-    p
-    for p in sys.path
-    if not os.path.isdir(os.path.join(p, "app"))
-    or os.path.normpath(p) == os.path.normpath(_service_dir)
-]
-if _service_dir not in sys.path:
-    sys.path.insert(0, _service_dir)
+_app_pkg = type(sys)("app")
+_app_pkg.__path__ = [_app_dir]
+_app_pkg.__file__ = os.path.join(_app_dir, "__init__.py")
+_app_pkg.__spec__ = importlib.util.spec_from_loader("app", loader=None)
+sys.modules["app"] = _app_pkg
+
+# Clear any cached app submodules from other services so knowledge's
+# submodules are loaded fresh.
 for _mod in list(sys.modules):
-    if _mod == "app" or _mod.startswith("app."):
+    if _mod.startswith("app."):
         del sys.modules[_mod]
+
+_spec = importlib.util.spec_from_file_location("app.main", _app_main_path)
+_app_main = importlib.util.module_from_spec(_spec)
+sys.modules["app.main"] = _app_main
+_spec.loader.exec_module(_app_main)
 
 from datetime import UTC, datetime
 from uuid import uuid4
