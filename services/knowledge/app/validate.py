@@ -2,8 +2,6 @@
 
 from dataclasses import dataclass
 
-from pydantic import BaseModel, Field
-
 # Maximum uploaded document size: 2 MB.
 MAX_DOCUMENT_BYTES = 2_000_000
 
@@ -111,7 +109,12 @@ class IngestionStatus(str):
 
 
 ALL_STATUSES = frozenset(
-    {IngestionStatus.PENDING, IngestionStatus.PROCESSING, IngestionStatus.READY, IngestionStatus.FAILED}
+    {
+        IngestionStatus.PENDING,
+        IngestionStatus.PROCESSING,
+        IngestionStatus.READY,
+        IngestionStatus.FAILED,
+    }
 )
 
 

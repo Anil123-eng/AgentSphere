@@ -50,8 +50,9 @@ def test_extract_pdf_without_dependency() -> None:
 
 
 def test_extract_docx_without_dependency() -> None:
+    mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     try:
-        extract_text(b"fake docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+        extract_text(b"fake docx", mime)
     except ValidationError as exc:
         assert "python-docx" in str(exc)
     else:  # pragma: no cover

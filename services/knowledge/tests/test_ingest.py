@@ -1,4 +1,3 @@
-from datetime import UTC, datetime
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -16,7 +15,10 @@ def _ingest_request(**overrides):
         "source_name": "test-source",
         "title": "Test Document.txt",
         "mime_type": "text/plain",
-        "content": "This is a test document for ingestion. It has enough content to be chunked into multiple pieces for testing purposes.",
+        "content": (
+            "This is a test document for ingestion. "
+            "It has enough content to be chunked into multiple pieces for testing purposes."
+        ),
         "reindex": False,
     }
     base.update(overrides)

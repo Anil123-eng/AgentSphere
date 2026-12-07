@@ -3,9 +3,8 @@
 import time
 
 from app.chunking import chunk_text
-from app.schemas import ChunkRequest
 from app.embedding import LocalEmbeddingProvider
-
+from app.schemas import ChunkRequest
 
 TEXT = ("AgentSphere keeps tenant knowledge isolated. " * 200).strip()
 

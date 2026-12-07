@@ -5,10 +5,9 @@ call an embedding model provider; this module defines the contract and a
 deterministic local fallback used for tests and offline operation.
 """
 
+import hashlib
 from abc import ABC, abstractmethod
 from typing import Protocol
-
-import hashlib
 
 
 class EmbeddingProvider(Protocol):

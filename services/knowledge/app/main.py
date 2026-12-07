@@ -15,9 +15,9 @@ from .schemas import (
     ChunkRequest,
     ChunkResponse,
     HealthResponse,
+    IngestedChunk,
     IngestRequest,
     IngestResponse,
-    IngestedChunk,
     ReindexRequest,
     ReindexResponse,
 )
@@ -25,8 +25,6 @@ from .security import require_service_token
 from .validate import (
     FileValidationResult,
     IngestionStatus,
-    ALL_STATUSES,
-    is_terminal,
     validate_file,
 )
 
@@ -117,7 +115,11 @@ def _hash_content(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
-@app.post("/v1/ingest", response_model=IngestResponse, dependencies=[Depends(require_service_token)])
+@app.post(
+    "/v1/ingest",
+    response_model=IngestResponse,
+    dependencies=[Depends(require_service_token)],
+)
 async def ingest(request: IngestRequest) -> IngestResponse:
     """Validate, extract, chunk and embed a document for ingestion.
 

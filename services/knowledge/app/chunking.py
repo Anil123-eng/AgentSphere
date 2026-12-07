@@ -4,6 +4,7 @@ import time
 
 from .schemas import Chunk, ChunkRequest, ChunkResponse
 
+
 # A provider-neutral approximation. It is deliberately not used for billing.
 def estimate_tokens(text: str) -> int:
     if not text:
