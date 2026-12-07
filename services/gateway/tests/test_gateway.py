@@ -10,17 +10,18 @@ _service_dir = os.path.normpath(
 _app_dir = os.path.join(_service_dir, "services", "gateway", "app")
 _app_main_path = os.path.join(_app_dir, "main.py")
 
-# Load this service's `app` package directly from disk, bypassing sys.path
-# entirely so no competing `app` package (PeopleCore, other services, etc.)
-# can shadow it.
-_app_pkg = type(sys)("app")
+# Build a clean `app` package from this service's directory only, bypassing
+# sys.path entirely so competing `app` packages (PeopleCore editable installs,
+# other services) cannot shadow it.
+_app_pkg = importlib.util.module_from_spec(
+    importlib.util.spec_from_loader("app", loader=None)
+)
 _app_pkg.__path__ = [_app_dir]
 _app_pkg.__file__ = os.path.join(_app_dir, "__init__.py")
-_app_pkg.__spec__ = importlib.util.spec_from_loader("app", loader=None)
 sys.modules["app"] = _app_pkg
 
-# Clear any cached app submodules from other services so gateway's
-# submodules (schemas, providers, etc.) are loaded fresh.
+# Drop any cached app.* modules from previously imported services so every
+# submodule loads fresh from this service's directory.
 for _mod in list(sys.modules):
     if _mod.startswith("app."):
         del sys.modules[_mod]

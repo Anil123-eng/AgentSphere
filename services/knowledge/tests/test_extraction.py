@@ -7,14 +7,13 @@ _service_dir = os.path.normpath(
 )
 _app_dir = os.path.join(_service_dir, "services", "knowledge", "app")
 
-_app_pkg = type(sys)("app")
+_app_pkg = importlib.util.module_from_spec(
+    importlib.util.spec_from_loader("app", loader=None)
+)
 _app_pkg.__path__ = [_app_dir]
 _app_pkg.__file__ = os.path.join(_app_dir, "__init__.py")
-_app_pkg.__spec__ = importlib.util.spec_from_loader("app", loader=None)
 sys.modules["app"] = _app_pkg
 
-# Clear any cached app submodules from other services so knowledge's
-# submodules are loaded fresh.
 for _mod in list(sys.modules):
     if _mod.startswith("app."):
         del sys.modules[_mod]
