@@ -16,14 +16,14 @@ export function setSessionCookies(res: Response, tokens: IssuedTokens): void {
   res.cookie(ACCESS_COOKIE, tokens.accessToken, {
     httpOnly: true,
     secure: config.cookieSecure,
-    sameSite: 'none',
+    sameSite: 'lax',
     path: '/',
     expires: tokens.accessExpiresAt,
   });
   res.cookie(REFRESH_COOKIE, tokens.refreshToken, {
     httpOnly: true,
     secure: config.cookieSecure,
-    sameSite: 'none',
+    sameSite: 'lax',
     path: REFRESH_COOKIE_PATH,
     expires: tokens.refreshExpiresAt,
   });
@@ -33,13 +33,13 @@ export function clearSessionCookies(res: Response): void {
   res.clearCookie(ACCESS_COOKIE, {
     httpOnly: true,
     secure: config.cookieSecure,
-    sameSite: 'none',
+    sameSite: 'lax',
     path: '/',
   });
   res.clearCookie(REFRESH_COOKIE, {
     httpOnly: true,
     secure: config.cookieSecure,
-    sameSite: 'none',
+    sameSite: 'lax',
     path: REFRESH_COOKIE_PATH,
   });
 }
