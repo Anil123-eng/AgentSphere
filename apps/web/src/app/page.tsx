@@ -15,10 +15,6 @@ import { Brand } from '@/components/brand';
 
 const navigation = [
   { label: 'Home', href: '#home' },
-  { label: 'About', href: '#about' },
-  { label: 'Features', href: '#features' },
-  { label: 'Benefits', href: '#benefits' },
-  { label: 'Contact', href: '#contact' },
 ];
 
 const features = [
@@ -97,24 +93,22 @@ export default function HomePage() {
       <header className="landing-header">
         <div className="landing-header-main">
           <Brand className="landing-brand" />
-          <div className="landing-auth-links">
-            <Link className="landing-login" href="/login"><span aria-hidden="true">↗</span> Login</Link>
-            <Link className="landing-register" href="/register"><span aria-hidden="true">＋</span> Register</Link>
-          </div>
+          <nav aria-label="Main navigation" className="landing-nav">
+            {navigation.map((item) => (
+              <a className="is-current" href={item.href} key={item.label}>
+                {item.label}
+              </a>
+            ))}
+            <Link className="landing-login" href="/login">Login</Link>
+            <Link className="landing-register" href="/register">Register</Link>
+          </nav>
         </div>
-        <nav aria-label="Main navigation" className="landing-nav">
-          {navigation.map((item, index) => (
-            <a className={index === 0 ? 'is-current' : undefined} href={item.href} key={item.label}>
-              {item.label}
-            </a>
-          ))}
-        </nav>
       </header>
 
       <main>
         <section className="landing-hero" id="home">
           <div className="landing-hero-inner">
-            <div className="landing-copy" id="about">
+            <div className="landing-copy">
               <span className="landing-eyebrow"><Sparkles size={16} aria-hidden="true" /> AI-powered platform</span>
               <h1>Agent<span>Sphere</span></h1>
               <h2>Build, manage and run AI agents with ease</h2>
@@ -141,7 +135,7 @@ export default function HomePage() {
             <h2>Everything you need in <span>one platform</span></h2>
             <p>Build smarter, automate faster and grow securely.</p>
           </div>
-          <div className="landing-feature-grid" id="benefits">
+          <div className="landing-feature-grid">
             {features.map(({ title, description, icon: Icon, tone }) => (
               <article className="landing-feature-card" key={title}>
                 <span className={`landing-feature-icon tone-${tone}`}><Icon size={31} strokeWidth={2.2} aria-hidden="true" /></span>
@@ -158,7 +152,7 @@ export default function HomePage() {
         </section>
       </main>
 
-      <footer className="landing-footer" id="contact">
+      <footer className="landing-footer">
         <Brand className="landing-brand landing-footer-brand" />
         <p>© {new Date().getFullYear()} AgentSphere. All rights reserved.</p>
         <Link href="/register" className="landing-footer-link">Start building <ArrowRight size={15} aria-hidden="true" /></Link>
