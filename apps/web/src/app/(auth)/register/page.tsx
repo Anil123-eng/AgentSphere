@@ -104,26 +104,28 @@ export default function RegisterPage() {
       </p>
 
       <form
-        className="mt-7 space-y-4"
+        className="mt-5 grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2"
         onSubmit={handleSubmit((values) => mutation.mutate(values))}
         noValidate
       >
         {mutation.isError ? (
-          <ErrorAlert
-            message={
-              isApiError(mutation.error)
-                ? mutation.error.message
-                : 'Could not reach the API. Check that the service is running.'
-            }
-          />
+          <div className="sm:col-span-2">
+            <ErrorAlert
+              message={
+                isApiError(mutation.error)
+                  ? mutation.error.message
+                  : 'Could not reach the API. Check that the service is running.'
+              }
+            />
+          </div>
         ) : null}
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
           <div>
             <Label htmlFor="displayName">Your name</Label>
             <Input
               autoComplete="name"
-              className="mt-2"
+              className="mt-1.5"
               id="displayName"
               placeholder="Anil Kumar"
               {...register('displayName')}
@@ -134,7 +136,7 @@ export default function RegisterPage() {
             <Label htmlFor="email">Work email</Label>
             <Input
               autoComplete="email"
-              className="mt-2"
+              className="mt-1.5"
               id="email"
               placeholder="you@company.com"
               type="email"
@@ -148,7 +150,7 @@ export default function RegisterPage() {
           <Label htmlFor="organizationName">Organization name</Label>
           <Input
             autoComplete="organization"
-            className="mt-2"
+            className="mt-1.5"
             id="organizationName"
             placeholder="Acme AI"
             {...register('organizationName', {
@@ -166,7 +168,7 @@ export default function RegisterPage() {
 
         <div>
           <Label htmlFor="organizationSlug">Workspace slug</Label>
-          <div className="mt-2 flex items-center rounded-lg border border-line bg-[#080e18] focus-within:border-mint/50">
+          <div className="mt-1.5 flex items-center rounded-lg border border-line bg-[#080e18] focus-within:border-mint/50">
             <span className="pl-3 font-mono text-xs text-[#526582]">agentsphere.dev/</span>
             <input
               autoComplete="off"
@@ -183,7 +185,7 @@ export default function RegisterPage() {
 
         <div>
           <Label htmlFor="password">Password</Label>
-          <div className="relative mt-2">
+          <div className="relative mt-1.5">
             <Input
               autoComplete="new-password"
               className="pr-11"
@@ -205,16 +207,12 @@ export default function RegisterPage() {
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
-          <PasswordRequirements
-            password={password}
-            checks={passwordValidation.checks}
-          />
           <FieldError message={errors.password?.message} />
         </div>
 
         <div>
           <Label htmlFor="confirmPassword">Confirm password</Label>
-          <div className="relative mt-2">
+          <div className="relative mt-1.5">
             <Input
               autoComplete="new-password"
               className="pr-11"
@@ -235,8 +233,14 @@ export default function RegisterPage() {
           <FieldError message={errors.confirmPassword?.message} />
         </div>
 
+        <PasswordRequirements
+          className="mt-0 grid grid-cols-1 gap-x-3 gap-y-1 space-y-0 p-2.5 sm:col-span-2 sm:grid-cols-2"
+          password={password}
+          checks={passwordValidation.checks}
+        />
+
         <Button
-          className="w-full"
+          className="w-full sm:col-span-2"
           disabled={!canSubmit}
           loading={mutation.isPending}
           size="lg"
@@ -246,13 +250,13 @@ export default function RegisterPage() {
           Create workspace
         </Button>
         {!canSubmit && !mutation.isPending && !isPasswordValid && (
-          <p className="mt-2 text-xs text-slate-400 text-center">
+          <p className="-mt-1 text-center text-xs text-slate-400 sm:col-span-2">
             Fix the password requirements above to continue.
           </p>
         )}
       </form>
 
-      <p className="mt-6 text-center text-sm text-muted">
+      <p className="mt-5 text-center text-sm text-muted">
         Already have an account?{' '}
         <Link className="font-medium text-mint hover:text-[#8ff5e6]" href="/login">
           Sign in
