@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { BarChart3, AlertCircle, LogIn } from 'lucide-react';
 import { PageHeader } from '@/components/ui/feedback';
 import { Navbar } from '@/components/navbar';
+import { API_URL } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
 function StatCard({
@@ -58,7 +59,7 @@ export default function AnalyticsPage() {
       try {
         setLoading(true);
         setError(null);
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'}/v1/usage/summary`, {
+        const response = await fetch(`${API_URL}/v1/usage/summary`, {
           credentials: 'include',
           headers: { accept: 'application/json' },
         });

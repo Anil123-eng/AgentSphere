@@ -7,6 +7,7 @@ import { PageHeader, Spinner } from '@/components/ui/feedback';
 import { FieldError, Input, Label } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Navbar } from '@/components/navbar';
+import { API_URL } from '@/lib/api';
 
 interface Agent {
   id: string;
@@ -30,7 +31,7 @@ export default function AgentsPage() {
       try {
         setLoading(true);
         setError(null);
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'}/v1/agents?page=1&pageSize=20`, {
+        const response = await fetch(`${API_URL}/v1/agents?page=1&pageSize=20`, {
           credentials: 'include',
           headers: { accept: 'application/json' },
         });

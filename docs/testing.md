@@ -57,7 +57,7 @@ docker compose exec postgres createdb -U agentsphere agentsphere_test
 
 ## E2E setup
 
-Playwright opens the web application at `http://localhost:3000`, registers a unique tenant, creates
+Playwright opens the web application at `http://localhost:3100`, registers a unique tenant, creates
 an agent and checks the prompt version UI. It expects the API at `http://localhost:4000` and a
 seeded database schema.
 

@@ -32,10 +32,9 @@ import type {
   WorkflowRunListQuery,
 } from '@agentsphere/contracts';
 
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(
-  /\/$/,
-  '',
-);
+// Always call the API through the web app's own origin. next.config.ts proxies
+// these paths to the Express API, keeping session cookies first-party.
+export const API_URL = '';
 
 export class ApiError extends Error {
   readonly status: number;

@@ -361,11 +361,11 @@ uvicorn app.main:app --reload --port 8000
 
 | Service | URL |
 |---|---|
-| Web Application | http://localhost:3000 |
+| Web Application | http://localhost:3100 |
 | Express API | http://localhost:4000 |
 | Swagger UI | http://localhost:4000/api-docs |
 | OpenAPI JSON | http://localhost:4000/openapi.json |
-| Knowledge Service Docs | http://localhost:8000/docs |
+| Knowledge Service Docs (Docker) | http://localhost:8100/docs |
 | API Readiness | http://localhost:4000/readyz |
 | Prometheus Metrics | http://localhost:4000/metrics |
 
